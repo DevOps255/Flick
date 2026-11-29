@@ -17,11 +17,16 @@ import com.flick.app.data.db.FriendDao
 import com.flick.app.data.db.FriendEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class TransferState {
+    IDLE, PAIRING, CONNECTED, SENDING, COMPLETED
+}
 
 data class NearbyUiState(
     val enabled: Boolean = true,
@@ -31,6 +36,7 @@ data class NearbyUiState(
     val multiple: Boolean = false,
     val wifiOn: Boolean = true,
     val bluetoothOn: Boolean = true,
+    val transferState: TransferState = TransferState.IDLE,
 ) {
     /** The phones a throw goes to: every ready phone when sharing with several, otherwise only the closest. */
     fun targets(chosenId: String?): List<Peer> =
@@ -92,6 +98,14 @@ class NearbyViewModel @Inject constructor(
             bluetoothOn = values[7] as Boolean,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NearbyUiState())
+
+    // ... existing code ...
+    private val _transferState = MutableStateFlow(TransferState.IDLE)
+    val transferState: StateFlow<TransferState> = _transferState
+
+    fun setTransferState(state: TransferState) {
+        _transferState.value = state
+    }
 
     fun setEnabled(value: Boolean) {
         controller.setEnabled(value)

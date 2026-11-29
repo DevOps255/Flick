@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -68,24 +69,28 @@ fun TransferScreen(onClose: () -> Unit, viewModel: TransferViewModel = hiltViewM
     val recipients = state.progress
     val progress = recipients.takeIf { it.isNotEmpty() }?.combined()
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-            Text("File transfer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            val running = recipients.any { it.status == TransferStatus.Preparing || it.status == TransferStatus.InProgress }
-            if (running) {
-                TextButton(onClick = { viewModel.cancel(); onClose() }) { Text("Cancel") }
-            } else {
-                Spacer(Modifier.width(48.dp))
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    Text("File transfer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    val running = recipients.any { it.status == TransferStatus.Preparing || it.status == TransferStatus.InProgress }
+                    if (running) {
+                        TextButton(onClick = { viewModel.cancel(); onClose() }) { Text("Cancel") }
+                    } else {
+                        Spacer(Modifier.width(48.dp))
+                    }
+                }
+                when {
+                    state.error != null -> Text(
+                        state.error.orEmpty(),
+                        modifier = Modifier.padding(24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    progress != null -> TransferBody(progress, recipients, onClose)
+                }
             }
-        }
-        when {
-            state.error != null -> Text(
-                state.error.orEmpty(),
-                modifier = Modifier.padding(24.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            progress != null -> TransferBody(progress, recipients, onClose)
         }
     }
 }

@@ -23,7 +23,15 @@ class Problems @Inject constructor() {
 
     fun report(source: String, error: Throwable) {
         Log.e(TAG, "$source failed", error)
-        _current.value = "$source: ${error::class.java.simpleName}: ${error.message ?: "no details"}"
+        _current.value = "$source: ${describe(error)}"
+    }
+
+    /** The failure and, after "caused by", what lay under it, so the screen shows the real reason. */
+    private fun describe(error: Throwable): String {
+        val parts = generateSequence(error) { it.cause }.take(3).map {
+            "${it::class.java.simpleName}: ${it.message ?: "no details"}"
+        }
+        return parts.joinToString(", caused by ")
     }
 
     fun dismiss() {

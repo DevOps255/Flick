@@ -1,5 +1,11 @@
 package com.flick.app.ui.send
 
+import android.content.Context
+import androidx.compose.foundation.border
+import com.flick.app.ui.theme.Green
+import com.flick.app.ui.theme.Indigo
+import com.flick.app.ui.theme.Outline
+import com.flick.app.ui.theme.Violet
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -95,123 +101,78 @@ import com.flick.app.ui.components.formatBytes
 import com.flick.app.ui.theme.Accent
 import com.flick.app.ui.theme.Coral
 import com.flick.app.ui.theme.Ink
-import com.flick.app.ui.theme.Plum
 import com.flick.app.ui.theme.Sun
 import com.flick.app.ui.theme.Teal
 import com.flick.app.ui.theme.pressable
 
+/*
+ * The parts of the file browser. The home screen assembles them: the search field, the tabs of categories, the list
+ * or the grid of files, and the bar that sends what is ticked. The ticked files stay selected when the user moves
+ * from one category to another, as the [SendViewModel] holds them.
+ */
+
+/** The bar at the bottom: what is ticked, and what to do with it. It shows nothing while nothing is ticked. */
 @Composable
-fun SendScreen(onBack: () -> Unit, onSend: () -> Unit, viewModel: SendViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
-    val inside = state.category != null || state.query.isNotBlank()
-    BackHandler(enabled = inside) { viewModel.open(null) }
-
-    var typed by remember { mutableStateOf("") }
-    LaunchedEffect(state.query) { if (state.query.isEmpty() && typed.isNotEmpty()) typed = "" }
-
+internal fun SelectionBar(state: SendUiState, viewModel: SendViewModel, onSend: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) viewModel.finishDelete()
     }
-
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        TopBar(state, onBack = { if (inside) viewModel.open(null) else onBack() }, viewModel = viewModel)
-        SearchField(typed) {
-            typed = it
-            viewModel.setQuery(it)
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                state.showsCards -> Categories(onOpen = viewModel::open)
-                state.missing == Missing.AllFilesAccess -> PermissionCard(
-                        text = "Android asks you to allow access to all files before Flick can list your files. Allow it on the page that opens, then come back.",
-                        onAllow = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                }
-                                context.startActivity(intent)
-                            } else {
-                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                }
-                                context.startActivity(intent)
-                            }
-                        },
-                        onOpenInfo = {
-                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = Uri.fromParts("package", context.packageName, null)
-                            }
-                            context.startActivity(intent)
-                        }
-                )
-                state.loading && state.files.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Accent)
-                state.files.isEmpty() -> Text(
-                        if (state.query.isBlank()) "No files here." else "Nothing looks like \"${state.query}\".",
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                state.grid -> FileGrid(state, viewModel::toggle)
-                else -> FileList(state, viewModel::toggle)
-            }
-        }
-        if (state.selected.isNotEmpty()) {
-            val count = state.selected.size
-            val deletable = state.selected.values.none { it.category == FileCategory.Apps }
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                FlickButton(
-                        "Send $count ${if (count == 1) "file" else "files"} (${formatBytes(state.selectedBytes)})",
-                        Icons.AutoMirrored.Outlined.Send,
-                        { viewModel.confirm(); onSend() },
-                        Accent,
-                        Modifier.fillMaxWidth(),
-                )
-                Row(Modifier.align(Alignment.CenterHorizontally)) {
-                    TextButton(onClick = viewModel::clearSelection) { Text("Clear selection") }
-                    if (deletable) {
-                        TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                    }
+    if (state.selected.isNotEmpty()) {
+        val count = state.selected.size
+        val deletable = state.selected.values.none { it.category == FileCategory.Apps }
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 20.dp, vertical = 12.dp)) {
+            FlickButton(
+                    "Send $count ${if (count == 1) "file" else "files"} (${formatBytes(state.selectedBytes)})",
+                    Icons.AutoMirrored.Outlined.Send,
+                    { viewModel.confirm(); onSend() },
+                    Accent,
+                    Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.align(Alignment.CenterHorizontally)) {
+                TextButton(onClick = viewModel::clearSelection) { Text("Clear selection") }
+                if (deletable) {
+                    TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
             }
-            if (confirmDelete) {
-                AlertDialog(
-                        onDismissRequest = { confirmDelete = false },
-                        title = { Text("Delete $count ${if (count == 1) "file" else "files"}?") },
-                        text = { Text("They are removed from your phone. This cannot be undone.") },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                confirmDelete = false
-                                viewModel.deleteSelected()?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it).build()) }
-                            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                        },
-                        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-                )
-            }
+        }
+        if (confirmDelete) {
+            AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("Delete $count ${if (count == 1) "file" else "files"}?") },
+                    text = { Text("They are removed from your phone. This cannot be undone.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            viewModel.deleteSelected()?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            )
         }
     }
 }
 
-
-@Composable
-private fun TopBar(state: SendUiState, onBack: () -> Unit, viewModel: SendViewModel) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-        Text(state.category?.let { style(it).label } ?: "Send", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        if (!state.showsCards) {
-            IconButton(onClick = viewModel::toggleGrid) {
-                // The icon shows the mode the tap switches to.
-                Icon(if (state.grid) Icons.Outlined.Menu else Icons.Outlined.GridView, contentDescription = if (state.grid) "Show as list" else "Show as grid")
-            }
-            SortMenu(state.sort, viewModel::setSort)
-        }
+/** Opens the settings page where the user allows access to all files. */
+internal fun openAllFilesAccess(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
     }
+    context.startActivity(intent.apply { data = Uri.fromParts("package", context.packageName, null) })
+}
+
+/** Opens the info page of the app, for a phone where the switch of the permission is grey. */
+internal fun openAppInfo(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+    }
+    context.startActivity(intent)
 }
 
 @Composable
-private fun SortMenu(current: FileSort, onPick: (FileSort) -> Unit) {
+internal fun SortMenu(current: FileSort, onPick: (FileSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.SwapVert, contentDescription = "Sort") }
@@ -236,11 +197,11 @@ private val SORTS = listOf(
 )
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
     TextField(
         value = query,
         onValueChange = onChange,
-        placeholder = { Text("Search files") },
+        placeholder = { Text("Search your files") },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Outlined.Close, contentDescription = "Clear") }
@@ -253,46 +214,55 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        modifier = modifier.fillMaxWidth().border(1.dp, Outline, RoundedCornerShape(16.dp)),
     )
 }
 
-// ---------------------------------------------------------------- first page
+// ---------------------------------------------------------------- categories
 
-private class CategoryStyle(val label: String, val color: Color, val onColor: Color, val icon: String, val fallback: ImageVector)
+/** What a category card looks like: its name, its icon and picture. */
+internal class CategoryStyle(val label: String, val icon: String, val fallback: ImageVector)
 
-private fun style(category: FileCategory) = when (category) {
-    FileCategory.Documents -> CategoryStyle("Documents", Coral, Color.White, "icon_category_documents", Icons.Outlined.Description)
-    FileCategory.Downloads -> CategoryStyle("Downloads", Accent, Color.White, "icon_category_downloads", Icons.Outlined.FileDownload)
-    FileCategory.Videos -> CategoryStyle("Videos", Sun, Ink, "icon_category_videos", Icons.Outlined.Movie)
-    FileCategory.Audio -> CategoryStyle("Audio", Color(0xFF8C6BC8), Color.White, "icon_category_audio", Icons.Outlined.MusicNote)
-    FileCategory.Apps -> CategoryStyle("Apps", Teal, Color.White, "icon_category_apps", Icons.Outlined.Apps)
-    FileCategory.Images -> CategoryStyle("Images", Plum, Color.White, "icon_category_images", Icons.Outlined.Image)
+internal fun categoryStyle(category: FileCategory) = when (category) {
+    FileCategory.Documents -> CategoryStyle("Documents", "icon_category_documents", Icons.Outlined.Description)
+    FileCategory.Downloads -> CategoryStyle("Downloads", "icon_category_downloads", Icons.Outlined.FileDownload)
+    FileCategory.Videos -> CategoryStyle("Videos", "icon_category_videos", Icons.Outlined.Movie)
+    FileCategory.Audio -> CategoryStyle("Audio", "icon_category_audio", Icons.Outlined.MusicNote)
+    FileCategory.Apps -> CategoryStyle("Apps", "icon_category_apps", Icons.Outlined.Apps)
+    FileCategory.Images -> CategoryStyle("Images", "icon_category_images", Icons.Outlined.Image)
 }
 
+/** The categories, two by two. Each one is a large card that opens the files of the category. */
 @Composable
-private fun Categories(onOpen: (FileCategory) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+internal fun CategoryGrid(onOpen: (FileCategory) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FileCategory.entries.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { CategoryCard(it, { onOpen(it) }, Modifier.weight(1f)) }
             }
         }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
 private fun CategoryCard(category: FileCategory, onClick: () -> Unit, modifier: Modifier) {
-    val look = style(category)
-    Box(modifier.height(132.dp).background(look.color, RoundedCornerShape(24.dp)).pressable(onClick).padding(16.dp)) {
-        Text(look.label, color = look.onColor, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopStart))
-        IsoIcon(look.icon, look.fallback, Modifier.size(72.dp).align(Alignment.BottomEnd), tint = look.onColor.copy(alpha = 0.9f))
+    val look = categoryStyle(category)
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier
+            .height(112.dp)
+            .background(Color.White, shape)
+            .border(1.dp, Outline, shape)
+            .pressable(onClick)
+            .padding(16.dp)
+    ) {
+        Text(look.label, color = Ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.TopStart))
+        IsoIcon(look.icon, look.fallback, Modifier.size(56.dp).align(Alignment.BottomEnd), tint = Accent)
     }
 }
 
 @Composable
-private fun PermissionCard(text: String, onAllow: () -> Unit, onOpenInfo: () -> Unit) {
+internal fun PermissionCard(text: String, onAllow: () -> Unit, onOpenInfo: () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Permission needed", style = MaterialTheme.typography.titleMedium)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -304,7 +274,7 @@ private fun PermissionCard(text: String, onAllow: () -> Unit, onOpenInfo: () -> 
 // ---------------------------------------------------------------- files
 
 @Composable
-private fun FileGrid(state: SendUiState, onToggle: (DeviceFile) -> Unit) {
+internal fun FileGrid(state: SendUiState, onToggle: (DeviceFile) -> Unit) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
@@ -339,7 +309,7 @@ private fun FileGrid(state: SendUiState, onToggle: (DeviceFile) -> Unit) {
 }
 
 @Composable
-private fun FileList(state: SendUiState, onToggle: (DeviceFile) -> Unit) {
+internal fun FileList(state: SendUiState, onToggle: (DeviceFile) -> Unit) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

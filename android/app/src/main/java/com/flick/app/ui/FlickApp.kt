@@ -4,32 +4,35 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -45,10 +48,10 @@ import com.flick.app.ui.effects.LocalAirDrop
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -60,10 +63,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flick.app.ui.home.HomeScreen
 import com.flick.app.ui.nearby.NearbyScreen
 import com.flick.app.ui.profile.ProfileScreen
-import com.flick.app.ui.send.SendScreen
 import com.flick.app.ui.theme.Accent
+import com.flick.app.ui.theme.Ink
 import com.flick.app.ui.theme.Motion
-import com.flick.app.ui.theme.pressable
 import com.flick.app.ui.transfer.ReceiveOverlay
 import com.flick.app.ui.transfer.TransferScreen
 
@@ -147,24 +149,17 @@ fun FlickApp(appViewModel: AppViewModel = hiltViewModel()) {
                     exitTransition = { fadeOut(Motion.enter(100)) },
                 ) {
                     composable<HomeRoute> {
+                        // The ticked files wait in the selection, and the nearby screen sends them to the closest phone.
                         HomeScreen(
-                            onSend = { nav.navigate(SendRoute) },
-                            onReceive = { switchTab(NearbyRoute) },
+                            onSend = { switchTab(NearbyRoute) },
                             onProfile = { switchTab(ProfileRoute) },
                         )
-                    }
-                    composable<SendRoute>(
-                        enterTransition = { slideInHorizontally(tween(SLIDE_MS, easing = Motion.EaseOut)) { it } },
-                        popExitTransition = { slideOutHorizontally(tween(SLIDE_MS, easing = Motion.EaseOut)) { it } },
-                    ) {
-                        // The ticked files wait in the selection, and the nearby screen sends them to the closest phone.
-                        SendScreen(onBack = { nav.popBackStack() }, onSend = { nav.popBackStack(); switchTab(NearbyRoute) })
                     }
                     composable<NearbyRoute> {
                         NearbyScreen(
                             onOpenTransfer = { ids -> nav.navigate(TransferRoute(ids.joinToString(","))) },
-                            // The same browser as the Send button of the home screen.
-                            onChooseFiles = { nav.navigate(SendRoute) },
+                            // The files are chosen on the home screen, which is the file browser.
+                            onChooseFiles = { switchTab(HomeRoute) },
                         )
                     }
                     composable<ProfileRoute> { ProfileScreen() }
@@ -181,40 +176,39 @@ fun FlickApp(appViewModel: AppViewModel = hiltViewModel()) {
     }
 }
 
+/**
+ * The bar of the three main screens. It is the standard bottom navigation of Material 3: every destination keeps its
+ * label under its icon, the current one has a filled icon, the colour of the brand and a soft indicator behind it,
+ * and a thin line separates the bar from the content. The system gesture area is handled by the bar itself.
+ */
 @Composable
 private fun BottomBar(onHome: Boolean, onNearby: Boolean, onProfile: Boolean, onSelect: (Any) -> Unit) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 32.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                .padding(6.dp)
-                .animateContentSize(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BarItem("Home", Icons.Outlined.Home, onHome) { onSelect(HomeRoute) }
-            BarItem("Nearby", Icons.Outlined.Public, onNearby) { onSelect(NearbyRoute) }
-            BarItem("Profile", Icons.Outlined.Person, onProfile) { onSelect(ProfileRoute) }
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            BarItem("Files", Icons.Outlined.Folder, Icons.Filled.Folder, onHome) { onSelect(HomeRoute) }
+            BarItem("Nearby", Icons.Outlined.Public, Icons.Filled.Public, onNearby) { onSelect(NearbyRoute) }
+            BarItem("Profile", Icons.Outlined.Person, Icons.Filled.Person, onProfile) { onSelect(ProfileRoute) }
         }
     }
 }
 
 @Composable
-private fun BarItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .background(if (selected) Accent else Color.Transparent, RoundedCornerShape(18.dp))
-            .pressable(onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .animateContentSize(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = label, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
-        }
-    }
+private fun RowScope.BarItem(label: String, icon: ImageVector, selectedIcon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(if (selected) selectedIcon else icon, contentDescription = null) },
+        label = { Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium) },
+        alwaysShowLabel = true,
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = Ink,
+            selectedTextColor = Ink,
+            indicatorColor = Accent.copy(alpha = 0.16f),
+            unselectedIconColor = Ink.copy(alpha = 0.7f),
+            unselectedTextColor = Ink.copy(alpha = 0.7f),
+        ),
+    )
 }
 
 

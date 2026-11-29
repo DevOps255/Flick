@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Flick mark: an F whose stem is a lightning bolt. Traced from the supplied logo, 196 by 246 units. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="98dp"
-    android:height="123dp"
-    android:viewportWidth="196"
-    android:viewportHeight="246">
-    <path
-        android:fillColor="#FFAB14"
-        android:pathData="M90,102 L145,102 L165,63 L111,62 Z M85,62 L41,62 L0,142 L44,145 L2,246 L95,126 L56,123 Z M16,0 L36,40 L177,40 L196,0 Z" />
+<!-- The Flick mark: a violet tile with an F whose middle bar is flicked to the right. Drawn on 512 by 512 units. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:pathData="M112,0 H400 A112,112 0 0 1 512,112 V400 A112,112 0 0 1 400,512 H112 A112,112 0 0 1 0,400 V112 A112,112 0 0 1 112,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="512" android:endY="512">
+                <item android:offset="0" android:color="#D246F2" />
+                <item android:offset="1" android:color="#6A67F0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1.0" android:pathData="M181,128 H181 A31,31 0 0 1 212,159 V359 A31,31 0 0 1 181,390 H181 A31,31 0 0 1 150,359 V159 A31,31 0 0 1 181,128 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1.0" android:pathData="M179,128 H351 A29,29 0 0 1 380,157 V157 A29,29 0 0 1 351,186 H179 A29,29 0 0 1 150,157 V157 A29,29 0 0 1 179,128 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.78" android:pathData="M235,238 H303 A30,30 0 0 1 333,268 V268 A30,30 0 0 1 303,298 H235 A30,30 0 0 1 205,268 V268 A30,30 0 0 1 235,238 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M373,232 H373 A17,17 0 0 1 390,249 V281 A17,17 0 0 1 373,298 H373 A17,17 0 0 1 356,281 V249 A17,17 0 0 1 373,232 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.35" android:pathData="M423,240 H423 A11,11 0 0 1 434,251 V279 A11,11 0 0 1 423,290 H423 A11,11 0 0 1 412,279 V251 A11,11 0 0 1 423,240 Z" />
 </vector>

@@ -9,9 +9,6 @@ object HomeRoute
 object NearbyRoute
 
 @Serializable
-object SendRoute
-
-@Serializable
 object ProfileRoute
 
 @Serializable

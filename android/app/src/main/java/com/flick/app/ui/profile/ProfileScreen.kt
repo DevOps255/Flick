@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import androidx.lifecycle.viewModelScope
 import com.flick.app.data.ProfileStore
 import com.flick.app.ui.components.Avatar
 import com.flick.app.ui.components.FlickButton
+import com.flick.app.ui.components.GlitchBox
+import com.flick.app.ui.components.GlitchSound
 import com.flick.app.ui.theme.Accent
 import com.flick.app.ui.theme.pressable
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -71,6 +74,8 @@ fun ProfileScreen(viewModel: ProfileViewModel = hiltViewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(viewModel::setPhoto) }
 
     var name by remember { mutableStateOf("") }
+    var glitch by remember { mutableStateOf(0) }
+    val context = LocalContext.current
     // The field starts from the saved name once it is read, and is not overwritten while the user types.
     LaunchedEffect(profile?.name) { if (name.isEmpty()) name = profile?.name.orEmpty() }
 
@@ -97,7 +102,20 @@ fun ProfileScreen(viewModel: ProfileViewModel = hiltViewModel()) {
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        FlickButton("Save name", Icons.Filled.Check, { viewModel.setName(name) }, Accent, Modifier.fillMaxWidth())
+        // The save plays the boost effect of Asphalt on the button, with its sound if the app holds one.
+        GlitchBox(glitch, Modifier.fillMaxWidth()) {
+            FlickButton(
+                "Save name",
+                Icons.Filled.Check,
+                {
+                    viewModel.setName(name)
+                    glitch += 1
+                    GlitchSound.play(context)
+                },
+                Accent,
+                Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Text(profile?.flickId.orEmpty(), style = MaterialTheme.typography.labelMedium)
     }

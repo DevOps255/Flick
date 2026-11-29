@@ -33,11 +33,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -151,72 +153,88 @@ fun NearbyScreen(
     // The phone the user paired with becomes the one the file goes to.
     LaunchedEffect(Unit) { viewModel.associations.collect { chosenId = it.id } }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("flick nearby", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            Switch(checked = state.enabled, onCheckedChange = viewModel::setEnabled)
-        }
-        if (state.enabled && state.permissionsGranted && !state.bluetoothOn) {
-            RadioOffBanner("Bluetooth is off", "Flick needs it to find the other phone.") { context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-        }
-        if (state.enabled && state.permissionsGranted && !state.wifiOn) {
-            RadioOffBanner("Wi-Fi is off", "Flick needs it to connect the phones. Android lets only you turn it on.") { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Share with several phones", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    if (state.multiple) "Every ready phone receives, and any phone nearby may send to you" else "Only the closest phone receives",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            Switch(checked = state.multiple, onCheckedChange = viewModel::setMultiple)
-        }
-        var showDiagnostics by remember { mutableStateOf(false) }
-        TextButton(onClick = { showDiagnostics = !showDiagnostics }, Modifier.padding(horizontal = 12.dp)) {
-            Text(if (showDiagnostics) "Hide diagnostics" else "Diagnostics")
-        }
-        if (showDiagnostics) {
-            DiagnosticsCard(viewModel.diagnostics, state.bluetoothOn, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
-        }
-        Radar(
-            peers = state.peers,
-            active = state.enabled && state.permissionsGranted,
-            targetId = target?.id,
-            onPeerClick = { peer ->
-                chosenId = peer.id
-                if (state.files.isEmpty()) onChooseFiles() else throwRequests.tryEmit(Unit)
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .padding(top = 24.dp, bottom = 16.dp),
-        ) {
-            when {
-                !state.permissionsGranted -> BluetoothNeeded {
-                    askedAt = SystemClock.elapsedRealtime()
-                    permissionLauncher.launch(Permissions.all())
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("flick nearby", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = state.enabled, onCheckedChange = viewModel::setEnabled)
                 }
-                else -> NearbyList(state.peers, state.enabled, onAddFriend = viewModel::addFriend, onPeerClick = {
-                    chosenId = it.id
-                    if (state.files.isEmpty()) onChooseFiles() else throwRequests.tryEmit(Unit)
-                })
+                if (state.enabled && state.permissionsGranted && !state.bluetoothOn) {
+                    RadioOffBanner("Bluetooth is off", "Flick needs it to find the other phone.") { context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                }
+                if (state.enabled && state.permissionsGranted && !state.wifiOn) {
+                    RadioOffBanner("Wi-Fi is off", "Flick needs it to connect the phones. Android lets only you turn it on.") { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Share with several phones", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (state.multiple) "Every ready phone receives, and any phone nearby may send to you" else "Only the closest phone receives",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    Switch(checked = state.multiple, onCheckedChange = viewModel::setMultiple)
+                }
+                var showDiagnostics by remember { mutableStateOf(false) }
+                TextButton(onClick = { showDiagnostics = !showDiagnostics }, Modifier.padding(horizontal = 12.dp)) {
+                    Text(if (showDiagnostics) "Hide diagnostics" else "Diagnostics")
+                }
+                if (showDiagnostics) {
+                    DiagnosticsCard(viewModel.diagnostics, state.bluetoothOn, Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
+                }
+                Radar(
+                    peers = state.peers,
+                    active = state.enabled && state.permissionsGranted,
+                    targetId = target?.id,
+                    onPeerClick = { peer ->
+                        chosenId = peer.id
+                        // N'autoriser que si IDLE
+                        if (viewModel.transferState.value == TransferState.IDLE) {
+                            if (state.files.isEmpty()) onChooseFiles() else throwRequests.tryEmit(Unit)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(horizontal = 24.dp),
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                            .padding(vertical = 16.dp)
+                    ) {
+                        when {
+                            !state.permissionsGranted -> BluetoothNeeded {
+                                askedAt = SystemClock.elapsedRealtime()
+                                permissionLauncher.launch(Permissions.all())
+                            }
+                            else -> NearbyList(state.peers, state.enabled, onAddFriend = viewModel::addFriend, onPeerClick = {
+                                chosenId = it.id
+                                // N'autoriser que si IDLE
+                                if (viewModel.transferState.value == TransferState.IDLE) {
+                                    if (state.files.isEmpty()) onChooseFiles() else throwRequests.tryEmit(Unit)
+                                }
+                            })
+                        }
+                    }
+                    FileTray(
+                        files = state.files,
+                        canSend = targets.isNotEmpty(),
+                        sendHint = if (state.multiple) "Swipe up to send to ${targets.size} phone${if (targets.size == 1) "" else "s"}" else "Swipe up, or flick your phone",
+                        throwRequests = throwRequests,
+                        onThrowStart = { effect.play(title = state.files.firstOrNull()?.name.orEmpty(), subtitle = "Sending to ${targets.firstOrNull()?.name ?: "the other phone"}") },
+                        onThrow = { latest.value.targets(latestChosen.value).takeIf { it.isNotEmpty() }?.let { found -> onOpenTransfer(found.map { it.id }) } },
+                        onPickFiles = onChooseFiles,
+                        onRemove = viewModel::removeFile,
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
-            FileTray(
-                files = state.files,
-                canSend = targets.isNotEmpty(),
-                sendHint = if (state.multiple) "Swipe up to send to ${targets.size} phone${if (targets.size == 1) "" else "s"}" else "Swipe up, or flick your phone",
-                throwRequests = throwRequests,
-                onThrowStart = { effect.play(title = state.files.firstOrNull()?.name.orEmpty(), subtitle = "Sending to ${targets.firstOrNull()?.name ?: "the other phone"}") },
-                onThrow = { latest.value.targets(latestChosen.value).takeIf { it.isNotEmpty() }?.let { found -> onOpenTransfer(found.map { it.id }) } },
-                onPickFiles = onChooseFiles,
-                onRemove = viewModel::removeFile,
-            )
         }
     }
 }

@@ -1,0 +1,5 @@
+-keep class com.flick.app.data.db.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.** { *; }
+-dontwarn java.awt.**
+-keepclassmembers class * extends com.sun.jna.* { public *; }

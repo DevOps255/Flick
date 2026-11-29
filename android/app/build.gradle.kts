@@ -23,7 +23,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // The second file holds the rules that keep JNA and the Rust bindings from being renamed. Without it, the
+            // release build breaks them with UnsatisfiedLinkError and NoClassDefFoundError.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -67,7 +69,9 @@ dependencies {
     implementation(libs.fuzzywuzzy)
 
     // Runtime that loads the Rust library through the generated UniFFI bindings.
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // 5.17 or later: its native library is aligned for the 16 KB memory pages of recent Android versions. With 5.14 the
+    // library does not load there, and every call into the Rust code fails with NoClassDefFoundError.
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

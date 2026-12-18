@@ -4,10 +4,13 @@
 //! system, so their files alone do not run on another PC. Flick handles the two cases that work:
 //!
 //! 1. A program that lives in one folder, such as a portable one, is packed into a single zip and sent as a file.
-//! 2. The list of the programs installed on this PC is exported with `winget`, sent as a small file, and the other
-//!    PC installs the same programs from their official sources with `winget import`. Almost nothing is sent.
+//! 2. The programs installed on this PC are listed with `winget`, the user picks one or two, and only those go in
+//!    a small file. The other PC installs the same programs from their official sources with `winget import`.
+//!    Almost nothing is sent, and nothing about the other programs of this PC.
 
 use anyhow::{bail, Context, Result};
+use serde_json::Value;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,8 +19,10 @@ use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-/// The name of the exported list. The other PC recognises it by its extension, so the name is only for people.
+/// The name of the file that holds the programs the user picked. The other PC recognises it by its extension.
 pub const LIST_NAME: &str = "flick-programs.json";
+/// The full list of this PC. It stays here, only the picked programs are sent.
+const ALL_NAME: &str = "installed-programs.json";
 
 /// Where the files made here wait to be sent.
 pub fn work_folder() -> Result<PathBuf> {
@@ -66,9 +71,78 @@ pub async fn winget_available() -> bool {
     run("winget", &["--version"]).await.is_ok()
 }
 
-/// Writes the list of the programs installed on this PC to `into`, and returns the path and the number of programs.
-pub async fn export_installed(into: &Path) -> Result<(PathBuf, usize)> {
+/// The identifiers of the programs in a `winget` list, sorted, each once.
+pub fn program_ids(list: &str) -> Vec<String> {
+    let Ok(document) = serde_json::from_str::<Value>(list) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = document["Sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|source| source["Packages"].as_array().into_iter().flatten())
+        .filter_map(|package| package["PackageIdentifier"].as_str().map(String::from))
+        .collect();
+    ids.sort_by_key(|id| id.to_lowercase());
+    ids.dedup();
+    ids
+}
+
+/// The complete list of installed programs on this PC (from winget and Windows Registry), sorted and unique.
+pub async fn installed_program_names(list: &str) -> Vec<String> {
+    let mut ids = program_ids(list);
+
+    #[cfg(windows)]
+    {
+        let ps_script = r#"Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and $_.ParentKeyName -eq $null } | Select-Object -ExpandProperty DisplayName"#;
+        if let Ok(printed) = run("powershell", &["-NoProfile", "-Command", ps_script]).await {
+            for line in printed.lines() {
+                let clean = line.trim();
+                if !clean.is_empty() && !ids.contains(&clean.to_string()) {
+                    ids.push(clean.to_string());
+                }
+            }
+        }
+    }
+
+    ids.sort_by_key(|id| id.to_lowercase());
+    ids.dedup();
+    ids
+}
+
+/// A `winget` list that holds only the programs in `chosen`, in the same format, so `winget import` reads it.
+pub fn select_programs(list: &str, chosen: &HashSet<String>) -> Result<String> {
+    let mut document: Value = serde_json::from_str(list).context("the list of programs is not readable")?;
+    if let Some(sources) = document["Sources"].as_array_mut() {
+        for source in sources.iter_mut() {
+            if let Some(packages) = source["Packages"].as_array_mut() {
+                packages.retain(|package| {
+                    package["PackageIdentifier"]
+                        .as_str()
+                        .is_some_and(|id| chosen.contains(id))
+                });
+            }
+        }
+        sources.retain(|source| {
+            source["Packages"]
+                .as_array()
+                .is_some_and(|packages| !packages.is_empty())
+        });
+    }
+    Ok(serde_json::to_string_pretty(&document)?)
+}
+
+/// Writes the programs of `chosen`, taken from the full list at `all`, to `into`. Returns the path of the file.
+pub fn write_selection(all: &Path, chosen: &HashSet<String>, into: &Path) -> Result<PathBuf> {
+    let text = std::fs::read_to_string(all).context("the list of programs is gone")?;
     let target = into.join(LIST_NAME);
+    std::fs::write(&target, select_programs(&text, chosen)?)?;
+    Ok(target)
+}
+
+/// Writes the full list of the programs installed on this PC to `into`, and returns the path and the number of programs.
+pub async fn export_installed(into: &Path) -> Result<(PathBuf, usize)> {
+    let target = into.join(ALL_NAME);
     let path = target.to_string_lossy().to_string();
     run(
         "winget",
@@ -171,6 +245,34 @@ mod tests {
         let program = root.join("Nothing");
         std::fs::create_dir_all(&program).unwrap();
         assert!(pack_folder(&program, &root).unwrap().exists());
+    }
+
+    const LIST: &str = r#"{"$schema":"x","Sources":[
+        {"Packages":[{"PackageIdentifier":"Git.Git"},{"PackageIdentifier":"VideoLAN.VLC"}],"SourceDetails":{"Name":"winget"}},
+        {"Packages":[{"PackageIdentifier":"Other.Thing"}],"SourceDetails":{"Name":"msstore"}}]}"#;
+
+    #[test]
+    fn the_programs_of_a_list_are_sorted_without_case() {
+        assert_eq!(program_ids(LIST), vec!["Git.Git", "Other.Thing", "VideoLAN.VLC"]);
+        assert!(program_ids("not json").is_empty());
+    }
+
+    #[test]
+    fn only_the_chosen_programs_stay_in_the_list() {
+        let chosen: HashSet<String> = ["VideoLAN.VLC".to_string()].into();
+        let text = select_programs(LIST, &chosen).unwrap();
+        assert_eq!(program_ids(&text), vec!["VideoLAN.VLC"]);
+        // The source without a chosen program is gone, the other keeps its details.
+        let document: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(document["Sources"].as_array().unwrap().len(), 1);
+        assert_eq!(document["Sources"][0]["SourceDetails"]["Name"], "winget");
+        assert_eq!(count_programs(&text), 1);
+    }
+
+    #[test]
+    fn nothing_chosen_gives_a_list_without_programs() {
+        let text = select_programs(LIST, &HashSet::new()).unwrap();
+        assert_eq!(count_programs(&text), 0);
     }
 
     #[test]

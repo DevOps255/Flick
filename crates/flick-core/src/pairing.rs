@@ -28,8 +28,8 @@ const PATH_LOSS_EXPONENT: f32 = 2.2;
 const GESTURE_WINDOW_MS: u64 = 2_500;
 /// A gesture made on the other phone is answered within this many milliseconds, or it is old news.
 const HEARD_GESTURE_WINDOW_MS: u64 = 1_500;
-/// A phone weaker than this, about two metres, is too far to be the one the user means.
-const NEAR_RSSI_DBM: f32 = -65.0;
+/// A phone weaker than this is too far to be the one the user means.
+const NEAR_RSSI_DBM: f32 = -82.0;
 /// A phone this strong is touching. Held for [`CONTACT_HOLD_MS`] it pairs without any gesture.
 const CONTACT_RSSI_DBM: f32 = -52.0;
 const CONTACT_HOLD_MS: u64 = 400;

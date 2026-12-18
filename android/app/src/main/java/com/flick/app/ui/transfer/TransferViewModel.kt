@@ -48,14 +48,18 @@ class TransferViewModel @Inject constructor(
     init {
         manager.reset()
         viewModelScope.launch {
-            // The link may still be forming when the phones have just met, so wait a moment for it.
+            // The link may still be forming when the phones have just met, so wait until ready.
             val nearby = withTimeoutOrNull(READY_WAIT_MS) {
                 discovery.peers.first { list -> peerIds.all { id -> list.firstOrNull { it.id == id }?.ready == true } }
-            } ?: discovery.peers.first()
-            val peers = peerIds.mapNotNull { id -> nearby.firstOrNull { it.id == id } }
+            }
+            if (nearby == null) {
+                error.value = "Connection timed out. Ensure Wi-Fi is active on both devices."
+                return@launch
+            }
+            val peers = peerIds.mapNotNull { id -> nearby.firstOrNull { it.id == id && it.ready } }
             val files = selection.files.value
             when {
-                peers.isEmpty() -> error.value = "This device is no longer nearby."
+                peers.isEmpty() -> error.value = "Target device is not ready."
                 files.isEmpty() -> error.value = "No file selected."
                 else -> manager.start(peers, files)
             }
@@ -66,6 +70,6 @@ class TransferViewModel @Inject constructor(
 
     private companion object {
         /** How long a send waits for the link of a phone that was just paired. */
-        const val READY_WAIT_MS = 8_000L
+        const val READY_WAIT_MS = 10_000L
     }
 }

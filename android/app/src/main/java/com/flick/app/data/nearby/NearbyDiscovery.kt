@@ -213,6 +213,9 @@ class NearbyDiscovery @Inject constructor(
     override fun onPairingGesture() {
         val running = node ?: return
         val pairing = engine ?: return
+        // Do not re-trigger gesture if already paired & connected to avoid endless AirDrop popups on movement
+        if (heard.values.any { it.paired && it.ready }) return
+
         val now = SystemClock.elapsedRealtime()
         gestures++
         gestureSeq = (gestureSeq + 1) and 0xFF
@@ -349,10 +352,9 @@ class NearbyDiscovery @Inject constructor(
         for ((id, h) in heard) {
             // The link is built before the gesture, so it is already up when the phones are brought together.
             if (h.paired || (id == closest && h.rssi >= PREWARM_RSSI)) connect(running, id, job)
-            // Both phones pair at about the same moment, so both start the animation together. A link that is
-            // slow does not hold it back for more than a moment.
-            val waitedLongEnough = h.paired && now - h.pairedAtMs >= ASSOCIATE_AFTER_MS
-            if (h.paired && !h.associated && (h.ready || waitedLongEnough)) {
+            // An association is emitted ONLY when the device is paired AND ready over TLS,
+            // avoiding premature file transfers before the connection is established.
+            if (h.paired && !h.associated && h.ready) {
                 h.associated = true
                 _associations.tryEmit(h.toPeer(id))
             }
@@ -427,16 +429,20 @@ class NearbyDiscovery @Inject constructor(
     private fun describe(running: FlickNode, h: Heard, job: CoroutineScope) {
         h.describing = true
         job.launch(Dispatchers.IO) {
-            val name = runCatching { running.describe(h.reachable()) }.getOrNull()
+            val result = runCatching { running.describe(h.reachable()) }
+            val name = result.getOrNull()
             if (name != null) {
                 h.name = name
                 h.ready = true
                 h.note = null
+                h.sameNetworkFailures = 0
                 val took = SystemClock.elapsedRealtime() - h.firstSeenMs
                 update { it.copy(lastReadyMs = took) }
                 // The photo comes after the phone is ready, so it never delays a transfer.
                 h.avatar = runCatching { running.fetchAvatar(h.reachable()) }.getOrNull()
             } else {
+                val err = result.exceptionOrNull()
+                h.note = err?.message ?: "Could not connect"
                 h.retryAfterMs = SystemClock.elapsedRealtime() + DESCRIBE_RETRY_MS
                 useGroupWhenNetworkIsFalse(h)
             }

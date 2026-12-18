@@ -1,7 +1,10 @@
-// The Flick interface for Windows and Linux. It follows the phone: a warm home screen with Send and Receive,
-// a Nearby screen with the radar and the file tray, and a profile. Colours and shapes are the phone's.
+// The Flick interface for Windows and Linux, drawn as a desktop application: a sidebar on the left, a soft white
+// background, and a home that is the file browser, with its search, the storage of the disk and the tabs of
+// categories. Nearby shows the radar and the devices, Software shares programs, Profile holds the name and the photo.
+//
+// Colours are set here and never taken from the system theme, so every text stays readable in light and in dark mode.
 
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ListView, Palette as SystemPalette } from "std-widgets.slint";
 
 export struct PhoneItem {
     id: string,
@@ -11,6 +14,48 @@ export struct PhoneItem {
     ready: bool,
     proximity: float,
     color: color,
+    photo: image,
+    has-photo: bool,
+    is-pc: bool,
+}
+
+// The boost effect on the Save name button. The numbers come from the program, image by image, in fractions of the
+// size of the button.
+export struct GlitchBar {
+    kind: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    alpha: float,
+}
+
+export struct GlitchMove {
+    scale: float,
+    dx: float,
+    dy: float,
+    alpha: float,
+}
+
+export struct GlitchFx {
+    active: bool,
+    split: bool,
+    split-at: float,
+    whole: GlitchMove,
+    left: GlitchMove,
+    right: GlitchMove,
+    ghost: bool,
+    halo: float,
+    halo-size: float,
+    neon: float,
+    tint: float,
+    back: [GlitchBar],
+    front: [GlitchBar],
+}
+
+export struct ProgramItem {
+    id: string,
+    checked: bool,
 }
 
 export struct FileItem {
@@ -23,24 +68,114 @@ export struct RecentItem {
     detail: string,
 }
 
-global Palette {
-    out property <color> accent: #FF8A3D;
-    out property <color> teal: #22C7B8;
-    out property <color> coral: #F2655A;
-    out property <color> plum: #4B2E5C;
-    out property <color> background: #FFF8EF;
-    out property <color> surface: #FFFFFF;
-    out property <color> ink: #1F1A2E;
-    out property <color> muted: #8A8497;
-    out property <color> outline: #F0E6D8;
+// One row of the file browser.
+export struct BrowseItem {
+    name: string,
+    detail: string,
+    badge: string,
+    tint: color,
+    soft: color,
+    selected: bool,
 }
 
-// The mark of Flick: an F whose stem is a lightning bolt.
-component Logo inherits Path {
-    viewbox-width: 196;
-    viewbox-height: 246;
-    commands: "M90,102 L145,102 L165,63 L111,62 Z M85,62 L41,62 L0,142 L44,145 L2,246 L95,126 L56,123 Z M16,0 L36,40 L177,40 L196,0 Z";
-    fill: #FFAB14;
+global Theme {
+    // The brand palette is unified around the logo gradient (violet/indigo #6A67F0).
+    out property <color> accent: #6A67F0;
+    out property <color> accent-soft: #F0EFFF;
+    out property <color> teal: #6A67F0;
+    out property <color> teal-soft: #F0EFFF;
+    out property <color> indigo: #6A67F0;
+    out property <color> indigo-soft: #F0EFFF;
+    out property <color> rose: #6A67F0;
+    out property <color> rose-soft: #F0EFFF;
+    out property <color> violet: #6A67F0;
+    out property <color> violet-soft: #F0EFFF;
+    out property <color> sun: #6A67F0;
+    out property <color> sun-soft: #F0EFFF;
+    out property <color> green: #6A67F0;
+    out property <color> green-soft: #F0EFFF;
+    out property <color> background: #F8F9FA;
+    out property <color> surface: #FFFFFF;
+    out property <color> line: #E5E7EB;
+    out property <color> ink: #111827;
+    out property <color> muted: #6B7280;
+    out property <color> subtle: #9CA3AF;
+}
+
+// The icons are drawn from path data on a 24 by 24 grid.
+global Glyphs {
+    out property <string> home: "M3 11 12 3.5 21 11 M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5";
+    out property <string> nearby: "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z";
+    out property <string> software: "M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z";
+    out property <string> profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5";
+    out property <string> search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.5-4.5";
+    out property <string> check: "M5 12.5l4.5 4.5L19 7.5";
+    out property <string> refresh: "M20 12a8 8 0 1 1-2.6-5.9 M20 4v5h-5";
+    out property <string> pcs: "M3 5.5h11v8H3z M7 17.5h3 M8.5 13.5v4 M10 11h11v7.5H10z";
+    out property <string> folder: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+}
+
+// The mark of Flick: a violet tile with an F whose middle bar is flicked to the right. The shapes are drawn on a
+// grid of 512 units, the same as the logo files, and scale with the size of the tile.
+component Logo inherits Rectangle {
+    property <length> u: self.width / 512;
+    width: 34px;
+    height: 34px;
+    border-radius: self.width * 0.22;
+    background: @linear-gradient(135deg, #D246F2 0%, #6A67F0 100%);
+    Rectangle {
+        x: 150 * root.u;
+        y: 128 * root.u;
+        width: 62 * root.u;
+        height: 262 * root.u;
+        border-radius: 31 * root.u;
+        background: white;
+    }
+    Rectangle {
+        x: 150 * root.u;
+        y: 128 * root.u;
+        width: 230 * root.u;
+        height: 58 * root.u;
+        border-radius: 29 * root.u;
+        background: white;
+    }
+    Rectangle {
+        x: 205 * root.u;
+        y: 238 * root.u;
+        width: 128 * root.u;
+        height: 60 * root.u;
+        border-radius: 30 * root.u;
+        background: #FFFFFFC7;
+    }
+    Rectangle {
+        x: 356 * root.u;
+        y: 232 * root.u;
+        width: 34 * root.u;
+        height: 66 * root.u;
+        border-radius: 17 * root.u;
+        background: #FFFFFF8C;
+    }
+    Rectangle {
+        x: 412 * root.u;
+        y: 240 * root.u;
+        width: 22 * root.u;
+        height: 50 * root.u;
+        border-radius: 11 * root.u;
+        background: #FFFFFF59;
+    }
+}
+
+component Icon inherits Path {
+    in property <string> glyph;
+    in property <color> tint: Theme.muted;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.glyph;
+    stroke: root.tint;
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
 }
 
 // A rectangle that can be pressed. It dims a little while it is held.
@@ -60,12 +195,21 @@ component Tap inherits Rectangle {
 
 component Avatar inherits Rectangle {
     in property <string> initials;
-    in property <color> tint: Palette.accent;
+    in property <color> tint: Theme.accent;
+    in property <image> photo;
+    in property <bool> has-photo: false;
     width: 44px;
     height: 44px;
     border-radius: self.width / 2;
     background: root.tint;
-    Text {
+    clip: true;
+    if root.has-photo: Image {
+        source: root.photo;
+        width: root.width;
+        height: root.height;
+        image-fit: cover;
+    }
+    if !root.has-photo: Text {
         text: root.initials;
         color: white;
         font-weight: 600;
@@ -73,105 +217,1669 @@ component Avatar inherits Rectangle {
     }
 }
 
-component ActionCard inherits Tap {
+component Button inherits Tap {
     in property <string> label;
-    in property <color> tint;
-    // "up" for sending, "down" for receiving.
-    in property <string> arrow: "up";
-    height: 148px;
-    border-radius: 28px;
-    background: root.tint;
+    in property <bool> primary: true;
+    in property <color> tint: Theme.accent;
+    height: 40px;
+    border-radius: 12px;
+    background: root.primary ? root.tint : Theme.surface;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.line;
     Text {
-        x: 18px;
-        y: 16px;
         text: root.label;
-        color: white;
-        font-size: 22px;
-        font-weight: 700;
-    }
-    Path {
-        x: root.width - 18px - self.width;
-        y: root.height - 18px - self.height;
-        width: 56px;
-        height: 56px;
-        viewbox-width: 40;
-        viewbox-height: 40;
-        commands: root.arrow == "up" ? "M20,36 L20,6 M7,19 L20,6 L33,19" : "M20,4 L20,34 M7,21 L20,34 L33,21";
-        stroke: #FFFFFFE6;
-        stroke-width: 4px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
+        color: root.primary ? white : Theme.ink;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
-component SectionTitle inherits Text {
-    font-size: 17px;
-    font-weight: 600;
-    color: Palette.ink;
-}
-
-component FileRow inherits Rectangle {
-    in property <string> name;
-    in property <string> detail;
-    // Shown when the row can be removed from a list.
-    in property <bool> removable: false;
-    callback clicked();
-    callback removed();
-    height: 62px;
+// A white block with a thin border, the base of every panel.
+component Card inherits Rectangle {
+    background: Theme.surface;
     border-radius: 16px;
-    background: Palette.surface;
-    TouchArea {
-        clicked => {
-            root.clicked();
+    border-width: 1px;
+    border-color: Theme.line;
+}
+
+component Field inherits Rectangle {
+    in property <string> placeholder;
+    in property <bool> with-icon: false;
+    in-out property <string> text <=> input.text;
+    callback edited(string);
+    height: 44px;
+    border-radius: 12px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.line;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        if root.with-icon: Rectangle {
+            width: 18px;
+            Icon {
+                width: 18px;
+                height: 18px;
+                glyph: Glyphs.search;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if input.text == "": Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: Theme.subtle;
+                font-size: 14px;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+            }
+            input := TextInput {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                color: Theme.ink;
+                font-size: 14px;
+                vertical-alignment: center;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.ink;
+                edited => {
+                    root.edited(self.text);
+                }
+            }
         }
     }
+}
+
+component Title inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 2px;
+    Text {
+        text: root.title;
+        color: Theme.ink;
+        font-size: 24px;
+        font-weight: 700;
+    }
+    if root.subtitle != "": Text {
+        text: root.subtitle;
+        color: Theme.muted;
+        font-size: 13px;
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- the sidebar
+
+component NavItem inherits Tap {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> active;
+    in property <bool> compact;
+    height: 44px;
+    border-radius: 12px;
+    background: root.active ? Theme.accent-soft : transparent;
     HorizontalLayout {
-        padding: 10px;
+        padding-left: root.compact ? 0px : 14px;
         spacing: 12px;
+        alignment: root.compact ? center : start;
         Rectangle {
-            width: 42px;
-            height: 42px;
-            border-radius: 12px;
-            background: #FF8A3D1F;
+            width: 22px;
+            Icon {
+                width: 22px;
+                height: 22px;
+                glyph: root.glyph;
+                tint: Theme.ink;
+            }
+        }
+        if !root.compact: Text {
+            text: root.label;
+            color: Theme.ink;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Sidebar inherits Rectangle {
+    in-out property <int> page;
+    in property <bool> compact;
+    in property <string> profile-name;
+    in property <string> profile-initial;
+    in property <image> profile-photo;
+    in property <bool> profile-has-photo;
+    background: Theme.surface;
+    // The line between the sidebar and the content.
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.line;
+    }
+    VerticalLayout {
+        padding: root.compact ? 10px : 16px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 56px;
+            padding-left: root.compact ? 0px : 8px;
+            spacing: 10px;
+            alignment: root.compact ? center : start;
+            Logo {
+                width: 36px;
+                height: 36px;
+                y: 10px;
+            }
+            if !root.compact: Text {
+                text: "Flick";
+                color: Theme.ink;
+                font-size: 22px;
+                font-weight: 800;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 10px;
+        }
+        for entry[index] in [
+            { label: "Files", glyph: Glyphs.home },
+            { label: "Nearby", glyph: Glyphs.nearby },
+            { label: "PC to PC", glyph: Glyphs.pcs },
+            { label: "Software", glyph: Glyphs.software },
+            { label: "Profile", glyph: Glyphs.profile },
+        ]: NavItem {
+            label: entry.label;
+            glyph: entry.glyph;
+            active: root.page == index;
+            compact: root.compact;
+            clicked => {
+                root.page = index;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        Tap {
+            height: 52px;
+            border-radius: 14px;
+            clicked => {
+                root.page = 4;
+            }
+            HorizontalLayout {
+                padding-left: root.compact ? 0px : 8px;
+                spacing: 10px;
+                alignment: root.compact ? center : start;
+                Avatar {
+                    width: 36px;
+                    height: 36px;
+                    y: 8px;
+                    initials: root.profile-initial;
+                    photo: root.profile-photo;
+                    has-photo: root.profile-has-photo;
+                }
+                if !root.compact: Text {
+                    text: root.profile-name;
+                    color: Theme.ink;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- files
+
+// A category of files, in plain sight: its name, in its colour, and how many files it holds.
+component CategoryTile inherits Tap {
+    in property <string> label;
+    in property <int> count;
+    in property <color> tint;
+    in property <color> soft;
+    in property <bool> active;
+    height: 64px;
+    width: 128px;
+    border-radius: 14px;
+    background: Theme.surface;
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.accent : Theme.line;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: Theme.ink;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 600;
+        }
+        Text {
+            text: root.count == 1 ? "1 file" : root.count + " files";
+            color: Theme.muted;
+            font-size: 12px;
+        }
+    }
+}
+
+component BrowseRow inherits Tap {
+    in property <BrowseItem> item;
+    height: 60px;
+    background: root.item.selected ? Theme.accent-soft : transparent;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 40px;
             Rectangle {
-                width: 16px;
-                height: 20px;
-                border-radius: 3px;
-                background: Palette.accent;
+                width: 40px;
+                height: 40px;
+                y: (parent.height - 40px) / 2;
+                border-radius: 12px;
+                background: root.item.soft;
+                Text {
+                    text: root.item.badge;
+                    color: root.item.tint;
+                    font-size: 11px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
             }
         }
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
+            spacing: 1px;
             Text {
-                text: root.name;
-                color: Palette.ink;
-                font-size: 15px;
+                text: root.item.name;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 500;
                 overflow: elide;
             }
             Text {
-                text: root.detail;
-                color: Palette.muted;
+                text: root.item.detail;
+                color: Theme.muted;
                 font-size: 12px;
                 overflow: elide;
             }
         }
-        if root.removable: Tap {
-            width: 36px;
-            height: 36px;
-            border-radius: 18px;
+        Rectangle {
+            width: 24px;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                y: (parent.height - 22px) / 2;
+                border-radius: 11px;
+                background: root.item.selected ? Theme.accent : transparent;
+                border-width: root.item.selected ? 0px : 1.5px;
+                border-color: Theme.subtle;
+                if root.item.selected: Icon {
+                    width: 14px;
+                    height: 14px;
+                    glyph: Glyphs.check;
+                    tint: white;
+                    stroke-width: 2.4px;
+                }
+            }
+        }
+    }
+}
+
+component RecentRow inherits Tap {
+    in property <RecentItem> item;
+    callback removed();
+    height: 60px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.item.name;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.detail;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        Tap {
+            width: 32px;
+            height: 32px;
+            y: 14px;
+            border-radius: 16px;
             clicked => {
                 root.removed();
             }
             Text {
                 text: "x";
-                color: Palette.muted;
-                font-size: 18px;
+                color: Theme.subtle;
+                font-size: 16px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
         }
     }
 }
+
+component StorageCard inherits Card {
+    in property <float> percent;
+    in property <string> title;
+    in property <string> detail;
+    height: 84px;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            Text {
+                text: "Storage";
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 700;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 700;
+            }
+        }
+        Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.background;
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.percent, 0.0, 1.0);
+                border-radius: 4px;
+                background: root.percent > 0.9 ? Theme.rose : (root.percent > 0.75 ? Theme.sun : Theme.accent);
+            }
+        }
+        Text {
+            text: root.detail;
+            color: Theme.muted;
+            font-size: 12px;
+        }
+    }
+}
+
+component HomePage inherits Rectangle {
+    in property <[BrowseItem]> items;
+    in property <[RecentItem]> recents;
+    in property <bool> scanning;
+    in property <float> storage-percent;
+    in property <string> storage-title;
+    in property <string> storage-text;
+    in property <int> selected-count;
+    in property <string> selected-text;
+    in property <[int]> counts;
+    // True when the files are chosen for the PC to PC screen, which they go back to.
+    in property <bool> for-pc;
+    in-out property <int> category: 0;
+    callback browse();
+    callback rescan();
+    callback search(string);
+    callback set-category(int);
+    callback toggle-item(int);
+    callback clear-selection();
+    callback send-selection();
+    callback done-picking();
+    callback open-recent(int);
+    callback remove-recent(int);
+    background: Theme.background;
+
+    VerticalLayout {
+        padding: 28px;
+        padding-bottom: root.selected-count > 0 ? 96px : 28px;
+        spacing: 16px;
+        HorizontalLayout {
+            height: 48px;
+            spacing: 10px;
+            Title {
+                horizontal-stretch: 1;
+                title: "Files";
+                subtitle: root.for-pc ? "Choose the file to take to the other PC." : "Choose what to send, then bring a device close.";
+            }
+            Button {
+                y: 4px;
+                width: 96px;
+                label: "Rescan";
+                primary: false;
+                clicked => {
+                    root.rescan();
+                }
+            }
+            Button {
+                y: 4px;
+                width: 132px;
+                label: "Browse files";
+                primary: false;
+                clicked => {
+                    root.browse();
+                }
+            }
+        }
+        Field {
+            placeholder: "Search your files";
+            edited(text) => {
+                root.search(text);
+            }
+        }
+        StorageCard {
+            percent: root.storage-percent;
+            title: root.storage-title;
+            detail: root.storage-text;
+        }
+        Flickable {
+            height: 68px;
+            content-width: tiles.preferred-width;
+            tiles := HorizontalLayout {
+                spacing: 10px;
+                for tile[index] in [
+                    { label: "All", tint: Theme.ink, soft: Theme.surface },
+                    { label: "Documents", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Downloads", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Videos", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Audio", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Apps", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Images", tint: Theme.accent, soft: Theme.accent-soft },
+                    { label: "Recent", tint: Theme.accent, soft: Theme.accent-soft },
+                ]: CategoryTile {
+                    label: tile.label;
+                    tint: tile.tint;
+                    soft: tile.soft;
+                    count: index == 7 ? root.recents.length : root.counts[index];
+                    active: root.category == index;
+                    clicked => {
+                        root.category = index;
+                        root.set-category(index);
+                    }
+                }
+            }
+        }
+        Card {
+            vertical-stretch: 1;
+            clip: true;
+            if root.category != 7 && root.items.length > 0: ListView {
+                for item[index] in root.items: BrowseRow {
+                    item: item;
+                    clicked => {
+                        root.toggle-item(index);
+                    }
+                }
+            }
+            if root.category == 7 && root.recents.length > 0: ListView {
+                for item[index] in root.recents: RecentRow {
+                    item: item;
+                    clicked => {
+                        root.open-recent(index);
+                    }
+                    removed => {
+                        root.remove-recent(index);
+                    }
+                }
+            }
+            if (root.category != 7 && root.items.length == 0) || (root.category == 7 && root.recents.length == 0): VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: root.category == 7 ? "Nothing sent or received yet" : (root.scanning ? "Looking through your folders" : "No files here");
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.category == 7 ? "Files you send or receive show up here." : (root.scanning ? "Documents, Downloads, Pictures, Videos and Music." : "Try another tab, or use Browse files for a folder that is not listed.");
+                    color: Theme.muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    // The files that are ticked, and what to do with them.
+    if root.selected-count > 0: Rectangle {
+        x: 28px;
+        y: root.height - 80px;
+        width: root.width - 56px;
+        height: 60px;
+        border-radius: 16px;
+        background: Theme.ink;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #1E223033;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 10px;
+            spacing: 10px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.selected-count + (root.selected-count == 1 ? " file" : " files") + " selected, " + root.selected-text;
+                color: white;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Tap {
+                width: 72px;
+                height: 40px;
+                y: 10px;
+                border-radius: 12px;
+                clicked => {
+                    root.clear-selection();
+                }
+                Text {
+                    text: "Clear";
+                    color: #FFFFFFB3;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Button {
+                y: 10px;
+                width: root.for-pc ? 180px : 112px;
+                label: root.for-pc ? "Back to PC to PC" : "Send";
+                clicked => {
+                    if (root.for-pc) {
+                        root.done-picking();
+                    } else {
+                        root.send-selection();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- nearby
+
+component Radar inherits Rectangle {
+    in property <[PhoneItem]> phones;
+    radar := Rectangle {
+        for r in [0.32, 0.55, 0.78, 1.0]: Rectangle {
+            width: min(radar.width, radar.height) * r;
+            height: self.width;
+            x: (radar.width - self.width) / 2;
+            y: (radar.height - self.height) / 2;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: Theme.line;
+        }
+        Rectangle {
+            width: 52px;
+            height: 52px;
+            x: (radar.width - self.width) / 2;
+            y: (radar.height - self.height) / 2;
+            border-radius: 26px;
+            background: Theme.accent-soft;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: 3px;
+                border-color: Theme.accent;
+            }
+        }
+        // A device sits closer to the centre when its signal is stronger.
+        for phone[index] in root.phones: Rectangle {
+            width: 44px;
+            height: 44px;
+            property <length> reach: (1.0 - phone.proximity) * (min(radar.width, radar.height) / 2 - 30px) + 40px;
+            x: radar.width / 2 + self.reach * Math.cos((index * 2.4) * 1rad) - 22px;
+            y: radar.height / 2 + self.reach * Math.sin((index * 2.4) * 1rad) - 22px;
+            animate x, y { duration: 300ms; easing: ease-out; }
+            Avatar {
+                initials: phone.initials;
+                tint: phone.color;
+                photo: phone.photo;
+                has-photo: phone.has-photo;
+            }
+        }
+    }
+}
+
+component DevicesPanel inherits VerticalLayout {
+    in property <[PhoneItem]> phones;
+    in property <[FileItem]> files;
+    in property <string> hint;
+    in-out property <bool> multi;
+    callback choose-files();
+    callback remove-file(int);
+    callback send-to(int);
+    callback multi-changed(bool);
+    spacing: 14px;
+    Card {
+        height: 72px;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: "Share with several phones";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                }
+                Text {
+                    text: "Only the closest phone receives";
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+            }
+            Tap {
+                width: 48px;
+                height: 28px;
+                y: 2px;
+                border-radius: 14px;
+                background: root.multi ? Theme.accent : #DEDCE3;
+                clicked => {
+                    root.multi = !root.multi;
+                    root.multi-changed(root.multi);
+                }
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: white;
+                    y: 3px;
+                    x: root.multi ? 23px : 3px;
+                    animate x { duration: 140ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+    if root.hint != "": Text {
+        text: root.hint;
+        color: Theme.muted;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    Card {
+        vertical-stretch: 1;
+        min-height: 150px;
+        clip: true;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 6px;
+            Text {
+                text: "Nearby devices";
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            if root.phones.length == 0: Text {
+                text: "Looking for devices. Open Flick on a phone and hold it close.";
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            ListView {
+                for phone[index] in root.phones: Rectangle {
+                    height: 56px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Avatar {
+                            width: 38px;
+                            height: 38px;
+                            y: 9px;
+                            initials: phone.initials;
+                            tint: phone.color;
+                            photo: phone.photo;
+                            has-photo: phone.has-photo;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: phone.name;
+                                color: Theme.ink;
+                                font-size: 14px;
+                                font-weight: 500;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: phone.status;
+                                color: phone.ready ? Theme.teal : Theme.muted;
+                                font-size: 12px;
+                            }
+                        }
+                        if phone.is-pc: Text {
+                            text: "Use PC to PC";
+                            color: Theme.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                        if !phone.is-pc: Button {
+                            y: 10px;
+                            width: 72px;
+                            height: 36px;
+                            label: "Send";
+                            enabled: phone.ready && root.files.length > 0;
+                            clicked => {
+                                root.send-to(index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        height: root.files.length == 0 ? 76px : min(76px + root.files.length * 54px, 250px);
+        clip: true;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 6px;
+            HorizontalLayout {
+                Text {
+                    horizontal-stretch: 1;
+                    text: "To send";
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+                Tap {
+                    width: 120px;
+                    height: 26px;
+                    clicked => {
+                        root.choose-files();
+                    }
+                    Text {
+                        text: root.files.length == 0 ? "Choose a file" : "Change files";
+                        color: Theme.accent;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if root.files.length == 0: Text {
+                text: "No file chosen yet.";
+                color: Theme.muted;
+                font-size: 13px;
+            }
+            ListView {
+                for file[index] in root.files: Rectangle {
+                    height: 50px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: file.name;
+                                color: Theme.ink;
+                                font-size: 13px;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: file.size;
+                                color: Theme.muted;
+                                font-size: 11px;
+                            }
+                        }
+                        Tap {
+                            width: 30px;
+                            height: 30px;
+                            y: 10px;
+                            border-radius: 15px;
+                            clicked => {
+                                root.remove-file(index);
+                            }
+                            Text {
+                                text: "x";
+                                color: Theme.subtle;
+                                font-size: 16px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component NearbyPage inherits Rectangle {
+    in property <[PhoneItem]> phones;
+    in property <[FileItem]> files;
+    in property <string> hint;
+    in-out property <bool> multi;
+    callback choose-files();
+    callback remove-file(int);
+    callback send-to(int);
+    callback multi-changed(bool);
+    property <bool> wide: root.width >= 860px;
+    background: Theme.background;
+
+    // Wide: the radar on the left, the devices on the right. Narrow: one above the other.
+    if root.wide: HorizontalLayout {
+        padding: 28px;
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 16px;
+            Title {
+                title: "Nearby";
+                subtitle: "Devices that have Flick open and are close to this PC.";
+            }
+            Card {
+                vertical-stretch: 1;
+                Radar {
+                    phones: root.phones;
+                }
+            }
+        }
+        DevicesPanel {
+            width: 380px;
+            phones: root.phones;
+            files: root.files;
+            hint: root.hint;
+            multi <=> root.multi;
+            choose-files => {
+                root.choose-files();
+            }
+            remove-file(index) => {
+                root.remove-file(index);
+            }
+            send-to(index) => {
+                root.send-to(index);
+            }
+            multi-changed(on) => {
+                root.multi-changed(on);
+            }
+        }
+    }
+    if !root.wide: VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        Title {
+            title: "Nearby";
+            subtitle: "Devices that have Flick open and are close to this PC.";
+        }
+        Card {
+            height: max(root.height * 0.32, 200px);
+            Radar {
+                phones: root.phones;
+            }
+        }
+        DevicesPanel {
+            vertical-stretch: 1;
+            phones: root.phones;
+            files: root.files;
+            hint: root.hint;
+            multi <=> root.multi;
+            choose-files => {
+                root.choose-files();
+            }
+            remove-file(index) => {
+                root.remove-file(index);
+            }
+            send-to(index) => {
+                root.send-to(index);
+            }
+            multi-changed(on) => {
+                root.multi-changed(on);
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- pc to pc
+
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 12px;
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        y: 0px;
+        border-radius: 13px;
+        background: Theme.indigo-soft;
+        Text {
+            text: root.number;
+            color: Theme.indigo;
+            font-size: 12px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.text;
+        color: Theme.ink;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+}
+
+// What the camera sees, in words. The picture itself is not shown.
+component PcCamera inherits Card {
+    in property <bool> live;
+    in property <string> seen;
+    in property <string> hint;
+    VerticalLayout {
+        padding: 24px;
+        spacing: 10px;
+        alignment: center;
+        Text {
+            text: root.live ? "Camera on" : "Camera off";
+            color: Theme.muted;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.live ? (root.seen == "" ? "Starting the camera" : root.seen) : "The camera starts with this screen.";
+            color: Theme.ink;
+            font-size: 28px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.hint;
+            color: Theme.muted;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component PcSide inherits VerticalLayout {
+    in property <[PhoneItem]> phones;
+    in property <[FileItem]> files;
+    in property <bool> holding;
+    callback grab-selection();
+    callback release();
+    callback go-files();
+    spacing: 14px;
+    Card {
+        height: 150px;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            Text {
+                text: "File to send";
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            if root.files.length == 0: Text {
+                text: "Tick a file in Files first, then come back here.";
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.files.length > 0: Text {
+                text: root.files.length == 1 ? root.files[0].name : root.files[0].name + " and " + (root.files.length - 1) + " more";
+                color: Theme.ink;
+                font-size: 13px;
+                overflow: elide;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                if root.files.length == 0: Button {
+                    horizontal-stretch: 1;
+                    label: "Go to Files";
+                    clicked => {
+                        root.go-files();
+                    }
+                }
+                if root.files.length > 0 && !root.holding: Button {
+                    horizontal-stretch: 1;
+                    label: "Show my file";
+                    tint: Theme.indigo;
+                    clicked => {
+                        root.grab-selection();
+                    }
+                }
+                if root.holding: Button {
+                    horizontal-stretch: 1;
+                    label: "Release here";
+                    tint: Theme.teal;
+                    clicked => {
+                        root.release();
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        vertical-stretch: 1;
+        min-height: 120px;
+        clip: true;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 6px;
+            Text {
+                text: "PCs nearby";
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            ListView {
+                for phone[index] in root.phones: Rectangle {
+                    height: 44px;
+                    visible: phone.is-pc;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Avatar {
+                            width: 32px;
+                            height: 32px;
+                            y: 6px;
+                            initials: phone.initials;
+                            tint: phone.color;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: phone.is-pc ? phone.name : "";
+                            color: Theme.ink;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        height: 156px;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            Text {
+                text: "How it works";
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            Step {
+                number: "1";
+                text: "On the receiving PC, open this screen and show an open palm.";
+            }
+            Step {
+                number: "2";
+                text: "On this PC, press Show my file, open your palm, then close your fist.";
+            }
+        }
+    }
+}
+
+// Two PCs pair with the hand, in front of the camera. This is the only screen that turns the camera on.
+component PcPage inherits Rectangle {
+    in property <[PhoneItem]> phones;
+    in property <[FileItem]> files;
+    in property <bool> holding;
+    in property <bool> camera-live;
+    in property <string> camera-seen;
+    in property <string> pc-hint;
+    callback grab-selection();
+    callback release();
+    callback go-files();
+    property <bool> wide: root.width >= 860px;
+    background: Theme.background;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 16px;
+        Title {
+            title: "PC to PC";
+            subtitle: "Take a file with your hand and let it go in front of another PC.";
+        }
+        if root.wide: HorizontalLayout {
+            spacing: 24px;
+            vertical-stretch: 1;
+            PcCamera {
+                horizontal-stretch: 1;
+                live: root.camera-live;
+                seen: root.camera-seen;
+                hint: root.pc-hint;
+            }
+            PcSide {
+                width: 380px;
+                phones: root.phones;
+                files: root.files;
+                holding: root.holding;
+                grab-selection => {
+                    root.grab-selection();
+                }
+                release => {
+                    root.release();
+                }
+                go-files => {
+                    root.go-files();
+                }
+            }
+        }
+        if !root.wide: VerticalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+            PcCamera {
+                height: max(root.height * 0.3, 190px);
+                live: root.camera-live;
+                seen: root.camera-seen;
+                hint: root.pc-hint;
+            }
+            PcSide {
+                vertical-stretch: 1;
+                phones: root.phones;
+                files: root.files;
+                holding: root.holding;
+                grab-selection => {
+                    root.grab-selection();
+                }
+                release => {
+                    root.release();
+                }
+                go-files => {
+                    root.go-files();
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- software
+
+component SoftwareCard inherits Card {
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    in property <color> tint;
+    in property <color> soft;
+    in property <bool> enabled: true;
+    callback clicked();
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 16px;
+            font-weight: 700;
+        }
+        Text {
+            vertical-stretch: 1;
+            text: root.text;
+            color: Theme.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Button {
+            label: root.action;
+            tint: root.tint;
+            enabled: root.enabled;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component SoftwarePage inherits Rectangle {
+    in property <string> status;
+    in property <bool> busy;
+    in property <bool> picking;
+    in property <[ProgramItem]> programs;
+    in property <int> chosen-count;
+    callback choose-program();
+    callback list-programs();
+    callback install-programs();
+    callback toggle-program(int);
+    callback filter-programs(string);
+    callback send-programs();
+    callback cancel-programs();
+    property <bool> wide: root.width >= 820px;
+    background: Theme.background;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 16px;
+        Title {
+            title: "Software";
+            subtitle: root.picking ? "Tick the programs to send. Only these leave this PC." : "Share programs with a PC nearby. Pick a PC in Nearby to send what you prepare here.";
+        }
+        if !root.picking && root.wide: HorizontalLayout {
+            spacing: 16px;
+            height: 230px;
+            SoftwareCard {
+                width: (root.width - 56px - 32px) / 3;
+                title: "Send a program folder";
+                text: "Packs the folder of a program that lives in one place, such as a portable one, into a single zip.";
+                action: "Choose a folder";
+                tint: Theme.accent;
+                soft: Theme.accent-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.choose-program();
+                }
+            }
+            SoftwareCard {
+                width: (root.width - 56px - 32px) / 3;
+                title: "Send installed programs";
+                text: "Lists the programs of this PC. You tick one or two, and only those go in a small file.";
+                action: "Pick programs";
+                tint: Theme.teal;
+                soft: Theme.teal-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.list-programs();
+                }
+            }
+            SoftwareCard {
+                width: (root.width - 56px - 32px) / 3;
+                title: "Install from a file";
+                text: "Reads a file received from another PC and installs the same programs from their official sources.";
+                action: "Choose the file";
+                tint: Theme.indigo;
+                soft: Theme.indigo-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.install-programs();
+                }
+            }
+        }
+        if !root.picking && !root.wide: VerticalLayout {
+            spacing: 12px;
+            SoftwareCard {
+                height: 200px;
+                title: "Send a program folder";
+                text: "Packs the folder of a program that lives in one place into a single zip.";
+                action: "Choose a folder";
+                tint: Theme.accent;
+                soft: Theme.accent-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.choose-program();
+                }
+            }
+            SoftwareCard {
+                height: 200px;
+                title: "Send installed programs";
+                text: "Tick one or two programs of this PC, and only those go in a small file.";
+                action: "Pick programs";
+                tint: Theme.teal;
+                soft: Theme.teal-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.list-programs();
+                }
+            }
+            SoftwareCard {
+                height: 200px;
+                title: "Install from a file";
+                text: "Installs the programs of a file received from another PC.";
+                action: "Choose the file";
+                tint: Theme.indigo;
+                soft: Theme.indigo-soft;
+                enabled: !root.busy;
+                clicked => {
+                    root.install-programs();
+                }
+            }
+        }
+        if root.picking: Field {
+            placeholder: "Search a program";
+            edited(text) => {
+                root.filter-programs(text);
+            }
+        }
+        if root.picking: Card {
+            vertical-stretch: 1;
+            clip: true;
+            ListView {
+                for program[index] in root.programs: Tap {
+                    height: 48px;
+                    background: program.checked ? Theme.accent-soft : transparent;
+                    clicked => {
+                        root.toggle-program(index);
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 14px;
+                        Rectangle {
+                            width: 22px;
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                y: (parent.height - 22px) / 2;
+                                border-radius: 6px;
+                                background: program.checked ? Theme.accent : transparent;
+                                border-width: program.checked ? 0px : 1.5px;
+                                border-color: Theme.subtle;
+                                if program.checked: Icon {
+                                    width: 14px;
+                                    height: 14px;
+                                    glyph: Glyphs.check;
+                                    tint: white;
+                                    stroke-width: 2.4px;
+                                }
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: program.id;
+                            color: Theme.ink;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+        if root.picking: HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            Button {
+                width: 100px;
+                label: "Cancel";
+                primary: false;
+                clicked => {
+                    root.cancel-programs();
+                }
+            }
+            Button {
+                width: 160px;
+                label: root.chosen-count == 0 ? "Pick a program" : "Send " + root.chosen-count;
+                enabled: root.chosen-count > 0;
+                clicked => {
+                    root.send-programs();
+                }
+            }
+        }
+        if root.status != "": Card {
+            height: 52px;
+            background: Theme.surface;
+            Text {
+                x: 18px;
+                width: parent.width - 36px;
+                text: root.status;
+                color: Theme.ink;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            vertical-stretch: root.picking ? 0 : 1;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- profile
+
+// The bars of the effect: cyan, white, pale, or a cyan bar that fades at both ends.
+component GlitchBars inherits Rectangle {
+    in property <[GlitchBar]> bars;
+    for bar in root.bars: Rectangle {
+        x: bar.x * root.width;
+        y: bar.y * root.height;
+        width: bar.w * root.width;
+        height: bar.h * root.height;
+        opacity: bar.alpha;
+        if bar.kind == 0: Rectangle {
+            background: #56ECF7;
+        }
+        if bar.kind == 1: Rectangle {
+            background: @linear-gradient(180deg, #F2EEF5 0%, #D8D1E3 100%);
+        }
+        if bar.kind == 2: Rectangle {
+            background: #FFFFFF;
+        }
+        if bar.kind == 3: Rectangle {
+            background: @linear-gradient(90deg, #56ECF700 0%, #56ECF7 28%, #56ECF7 72%, #56ECF700 100%);
+        }
+    }
+}
+
+// The look of the button, drawn again for the effect, which zooms, cuts and fades copies of it.
+component SaveFace inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    border-radius: 12px;
+    background: root.tint;
+    Text {
+        text: root.label;
+        color: white;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// A button that plays the boost effect of Asphalt, burst B, when the program fills `fx`. Idle, it is a plain button.
+component GlitchSave inherits Rectangle {
+    in property <string> label;
+    in property <GlitchFx> fx;
+    callback clicked();
+    height: 40px;
+    // The hologram is a faded copy that goes from grey to a pale cyan.
+    property <color> face: !root.fx.ghost ? Theme.accent : (root.fx.tint < 0.05 ? #8C9FA8 : (root.fx.tint < 0.8 ? #A9D3DC : #C6EEF4));
+
+    if !root.fx.active: Button {
+        width: root.width;
+        height: root.height;
+        label: root.label;
+        clicked => {
+            root.clicked();
+        }
+    }
+    if root.fx.active: Rectangle {
+        if root.fx.ghost: Rectangle {
+            property <length> side: max(root.width, root.height) * 3 * root.fx.halo-size;
+            width: self.side;
+            height: self.side;
+            x: (root.width - self.side) / 2;
+            y: (root.height - self.side) / 2;
+            opacity: root.fx.halo;
+            border-radius: self.side / 2;
+            // The circle of the gradient reaches the corners of the square, so it must be at nothing before the edge.
+            background: @radial-gradient(circle, #A8E2FCE6 0%, #A8E2FC73 39%, #A8E2FC00 70%);
+        }
+        GlitchBars {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            bars: root.fx.back;
+        }
+        if !root.fx.split: Rectangle {
+            x: root.fx.whole.dx * root.width;
+            y: root.fx.whole.dy * root.height;
+            width: root.width;
+            height: root.height;
+            transform-scale: root.fx.whole.scale;
+            opacity: root.fx.whole.alpha;
+            SaveFace {
+                label: root.label;
+                tint: root.face;
+            }
+            if root.fx.ghost: Rectangle {
+                x: -4px;
+                y: -4px;
+                width: parent.width + 8px;
+                height: parent.height + 8px;
+                border-radius: 16px;
+                border-width: 3px;
+                border-color: #56ECF7;
+                opacity: root.fx.neon;
+            }
+        }
+        if root.fx.split: Rectangle {
+            x: -2 * root.width;
+            y: -root.height;
+            width: 2 * root.width + root.fx.split-at * root.width;
+            height: 3 * root.height;
+            clip: true;
+            SaveFace {
+                x: 2 * root.width + root.fx.left.dx * root.width;
+                y: root.height + root.fx.left.dy * root.height;
+                width: root.width;
+                height: root.height;
+                transform-scale: root.fx.left.scale;
+                opacity: root.fx.left.alpha;
+                label: root.label;
+                tint: root.face;
+            }
+        }
+        if root.fx.split: Rectangle {
+            x: root.fx.split-at * root.width;
+            y: -root.height;
+            width: 3 * root.width - root.fx.split-at * root.width;
+            height: 3 * root.height;
+            clip: true;
+            SaveFace {
+                x: -root.fx.split-at * root.width + root.fx.right.dx * root.width;
+                y: root.height + root.fx.right.dy * root.height;
+                width: root.width;
+                height: root.height;
+                transform-scale: root.fx.right.scale;
+                opacity: root.fx.right.alpha;
+                label: root.label;
+                tint: root.face;
+            }
+        }
+        GlitchBars {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            bars: root.fx.front;
+        }
+    }
+}
+
+component ProfilePage inherits Rectangle {
+    in property <string> profile-initial;
+    in property <string> profile-name;
+    in property <string> profile-id;
+    in property <image> profile-photo;
+    in property <bool> profile-has-photo;
+    in property <GlitchFx> glitch;
+    callback save-name(string);
+    callback choose-photo();
+    background: Theme.background;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 16px;
+        alignment: start;
+        Title {
+            title: "Profile";
+            subtitle: "The name and the photo that the devices nearby see.";
+        }
+        Card {
+            max-width: 560px;
+            height: 330px;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 18px;
+                    Avatar {
+                        width: 84px;
+                        height: 84px;
+                        initials: root.profile-initial;
+                        photo: root.profile-photo;
+                        has-photo: root.profile-has-photo;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Text {
+                            text: root.profile-name;
+                            color: Theme.ink;
+                            font-size: 18px;
+                            font-weight: 700;
+                        }
+                        Button {
+                            width: 140px;
+                            height: 36px;
+                            label: root.profile-has-photo ? "Change photo" : "Add a photo";
+                            primary: false;
+                            clicked => {
+                                root.choose-photo();
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: "Your name";
+                    color: Theme.muted;
+                    font-size: 12px;
+                }
+                name-field := Field {
+                    with-icon: false;
+                    placeholder: "Your name";
+                    text: root.profile-name;
+                }
+                Text {
+                    text: "Other devices show this name. A new name reaches them after you restart Flick.";
+                    color: Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    GlitchSave {
+                        width: 140px;
+                        label: "Save name";
+                        fx: root.glitch;
+                        clicked => {
+                            root.save-name(name-field.text);
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: "Device " + root.profile-id;
+            color: Theme.subtle;
+            font-size: 12px;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- overlays
 
 // The file card of the pairing effect. It is shown for the instant when the snapshot of the window is taken,
 // so the wave of the effect crosses it like everything else.
@@ -180,12 +1888,12 @@ component EffectCard inherits Rectangle {
     in property <string> subtitle;
     background: transparent;
     Rectangle {
-        width: min(root.width - 80px, 320px);
+        width: min(root.width - 80px, 340px);
         height: 112px;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         border-radius: 24px;
-        background: Palette.surface;
+        background: Theme.surface;
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000033;
         VerticalLayout {
@@ -193,7 +1901,7 @@ component EffectCard inherits Rectangle {
             spacing: 4px;
             Text {
                 text: root.title;
-                color: Palette.ink;
+                color: Theme.ink;
                 font-size: 16px;
                 font-weight: 600;
                 horizontal-alignment: center;
@@ -201,7 +1909,7 @@ component EffectCard inherits Rectangle {
             }
             Text {
                 text: root.subtitle;
-                color: Palette.muted;
+                color: Theme.muted;
                 font-size: 13px;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -224,7 +1932,12 @@ component Spotlight inherits Rectangle {
     in property <float> card-dy;
     in property <float> card-opacity;
     in property <bool> waiting;
+    // A file for a phone is sent with the Send button. A file for another PC is grabbed with the hand, or with Grab.
+    in property <bool> pc-mode;
+    in property <bool> can-send;
+    in property <bool> can-grab;
     callback grab();
+    callback send();
     callback dismiss();
     Image {
         source: root.background-image;
@@ -233,47 +1946,47 @@ component Spotlight inherits Rectangle {
         image-fit: fill;
     }
     Rectangle {
-        property <length> full-width: min(root.width * 0.78, 360px);
+        property <length> full-width: min(root.width * 0.5, root.height * 0.55, 380px);
         width: self.full-width * root.card-scale;
         height: self.full-width * 1.15 * root.card-scale;
         x: (root.width - self.width) / 2 + root.card-dx * root.width;
         y: (root.height - self.height) / 2 + root.card-dy * root.height - 24px;
         border-radius: 28px * root.card-scale;
-        background: Palette.surface;
+        background: Theme.surface;
         opacity: root.card-opacity;
         drop-shadow-blur: 44px;
-        drop-shadow-color: #00000066;
+        drop-shadow-color: #00000055;
         VerticalLayout {
             padding: 18px * root.card-scale;
             spacing: 12px * root.card-scale;
             Rectangle {
                 vertical-stretch: 1;
                 border-radius: 18px * root.card-scale;
-                background: #FF8A3D1F;
+                background: Theme.accent-soft;
                 if root.has-preview: Image {
                     source: root.preview;
                     image-fit: contain;
                 }
                 if !root.has-preview: Text {
                     text: root.extension;
-                    color: Palette.accent;
+                    color: Theme.accent;
                     font-size: 56px * root.card-scale;
-                    font-weight: 700;
+                    font-weight: 800;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
             }
             Text {
                 text: root.title;
-                color: Palette.ink;
+                color: Theme.ink;
                 font-size: 18px * root.card-scale;
-                font-weight: 600;
+                font-weight: 700;
                 horizontal-alignment: center;
                 overflow: elide;
             }
             Text {
                 text: root.detail;
-                color: Palette.muted;
+                color: Theme.muted;
                 font-size: 13px * root.card-scale;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -283,473 +1996,68 @@ component Spotlight inherits Rectangle {
     if root.waiting: Tap {
         width: 40px;
         height: 40px;
-        x: root.width - 56px;
+        x: root.width - 60px;
         y: 24px;
         border-radius: 20px;
-        background: #FFFFFFCC;
+        background: #FFFFFFD9;
         clicked => {
             root.dismiss();
         }
         Text {
             text: "x";
-            color: Palette.ink;
+            color: Theme.ink;
             font-size: 20px;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
     }
-    if root.waiting: Tap {
-        width: 200px;
-        height: 44px;
-        x: (root.width - self.width) / 2;
+    if root.waiting: HorizontalLayout {
+        x: 0px;
         y: root.height - 96px;
-        border-radius: 22px;
-        background: Palette.accent;
-        clicked => {
-            root.grab();
-        }
-        Text {
-            text: "Grab";
-            color: white;
-            font-size: 15px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-}
-
-component HomePage inherits Rectangle {
-    in property <string> profile-initial;
-    in property <[RecentItem]> recents;
-    callback send();
-    callback receive();
-    callback profile();
-    callback open-recent(int);
-    callback remove-recent(int);
-
-    // The colour behind the top of the home screen. To make it cream like the rest of the app, replace the
-    // gradient with: Palette.background
-    property <brush> header-background: @linear-gradient(180deg, #FFD36B 0%, #FFE08A 100%);
-
-    background: root.header-background;
-    VerticalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: 24px;
-        padding-bottom: 24px;
-        spacing: 22px;
-        HorizontalLayout {
-            height: 48px;
-            Logo {
-                width: 32px;
-                height: 40px;
-                y: 4px;
-            }
-            Text {
-                text: "lick";
-                font-size: 34px;
-                font-weight: 700;
-                color: Palette.ink;
-                vertical-alignment: center;
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-            }
-            Tap {
-                width: 44px;
-                height: 44px;
-                clicked => {
-                    root.profile();
-                }
-                Avatar {
-                    initials: root.profile-initial;
-                }
-            }
-        }
-        HorizontalLayout {
-            spacing: 14px;
-            ActionCard {
-                label: "Send";
-                tint: Palette.accent;
-                arrow: "up";
-                clicked => {
-                    root.send();
-                }
-            }
-            ActionCard {
-                label: "Receive";
-                tint: Palette.coral;
-                arrow: "down";
-                clicked => {
-                    root.receive();
-                }
-            }
-        }
-        Rectangle {
-            vertical-stretch: 1;
-            border-radius: 28px;
-            background: Palette.background;
-            VerticalLayout {
-                padding: 20px;
-                spacing: 12px;
-                SectionTitle {
-                    text: "Recent files";
-                }
-                if root.recents.length == 0: Text {
-                    text: "Files you send or receive show up here.";
-                    color: Palette.muted;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                }
-                ScrollView {
-                    VerticalLayout {
-                        spacing: 10px;
-                        for item[index] in root.recents: FileRow {
-                            name: item.name;
-                            detail: item.detail;
-                            removable: true;
-                            clicked => {
-                                root.open-recent(index);
-                            }
-                            removed => {
-                                root.remove-recent(index);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-component NearbyPage inherits Rectangle {
-    in property <[PhoneItem]> phones;
-    in property <[FileItem]> files;
-    in property <string> hint;
-    in-out property <bool> multi;
-    in property <bool> holding;
-    callback choose-files();
-    callback remove-file(int);
-    callback send-to(int);
-    callback multi-changed(bool);
-    callback release();
-
-    background: Palette.background;
-    VerticalLayout {
-        padding: 20px;
-        spacing: 10px;
-        HorizontalLayout {
-            height: 36px;
-            Text {
-                text: "flick nearby";
-                font-size: 26px;
-                font-weight: 600;
-                color: Palette.ink;
-                vertical-alignment: center;
-            }
-        }
-        HorizontalLayout {
-            height: 40px;
-            spacing: 10px;
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text {
-                    text: "Share with several phones";
-                    font-size: 15px;
-                    color: Palette.ink;
-                }
-                Text {
-                    text: "Only the closest phone receives";
-                    font-size: 11px;
-                    color: Palette.muted;
-                }
-            }
-            Tap {
-                width: 52px;
-                height: 30px;
-                border-radius: 15px;
-                background: root.multi ? Palette.accent : #E6E0EC;
-                clicked => {
-                    root.multi = !root.multi;
-                    root.multi-changed(root.multi);
-                }
-                Rectangle {
-                    width: 24px;
-                    height: 24px;
-                    border-radius: 12px;
-                    background: white;
-                    y: 3px;
-                    x: root.multi ? 25px : 3px;
-                    animate x { duration: 140ms; easing: ease-out; }
-                }
-            }
-        }
-        // The radar. A phone sits closer to the centre when its signal is stronger.
-        radar := Rectangle {
-            vertical-stretch: 1;
-            min-height: 180px;
-            for r in [0.32, 0.55, 0.78, 1.0]: Rectangle {
-                width: min(radar.width, radar.height) * r;
-                height: self.width;
-                x: (radar.width - self.width) / 2;
-                y: (radar.height - self.height) / 2;
-                border-radius: self.width / 2;
-                border-width: 1px;
-                border-color: Palette.outline;
-            }
-            Rectangle {
-                width: 52px;
-                height: 52px;
-                x: (radar.width - self.width) / 2;
-                y: (radar.height - self.height) / 2;
-                border-radius: 26px;
-                background: white;
-                Rectangle {
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 9px;
-                    border-width: 3px;
-                    border-color: Palette.accent;
-                }
-            }
-            for phone[index] in root.phones: Rectangle {
-                width: 44px;
-                height: 44px;
-                property <length> reach: (1.0 - phone.proximity) * (min(radar.width, radar.height) / 2 - 30px) + 40px;
-                x: radar.width / 2 + self.reach * Math.cos((index * 2.4) * 1rad) - 22px;
-                y: radar.height / 2 + self.reach * Math.sin((index * 2.4) * 1rad) - 22px;
-                animate x, y { duration: 300ms; easing: ease-out; }
-                Avatar {
-                    initials: phone.initials;
-                    tint: phone.color;
-                }
-            }
-        }
-        if root.holding: Tap {
+        width: root.width;
+        height: 44px;
+        alignment: center;
+        spacing: 12px;
+        if !root.pc-mode && root.can-send: Button {
+            width: 160px;
             height: 44px;
-            border-radius: 22px;
-            background: Palette.teal;
+            label: "Send";
             clicked => {
-                root.release();
-            }
-            Text {
-                text: "Release here";
-                color: white;
-                font-size: 15px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+                root.send();
             }
         }
-        if root.hint != "": Text {
-            text: root.hint;
-            color: Palette.muted;
-            font-size: 13px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-        Rectangle {
-            border-radius: 24px;
-            background: Palette.surface;
-            height: 250px;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
-                SectionTitle {
-                    text: "Nearby friends";
-                }
-                if root.phones.length == 0: Text {
-                    text: "Looking for phones. Open Flick on the phone and hold it close.";
-                    color: Palette.muted;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                }
-                ScrollView {
-                    height: 60px;
-                    VerticalLayout {
-                        spacing: 8px;
-                        for phone[index] in root.phones: HorizontalLayout {
-                            spacing: 10px;
-                            height: 44px;
-                            Avatar {
-                                initials: phone.initials;
-                                tint: phone.color;
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: phone.name;
-                                    color: Palette.ink;
-                                    font-size: 15px;
-                                }
-                                Text {
-                                    text: phone.status;
-                                    color: phone.ready ? Palette.teal : Palette.muted;
-                                    font-size: 12px;
-                                }
-                            }
-                            Tap {
-                                width: 70px;
-                                height: 34px;
-                                border-radius: 17px;
-                                background: Palette.accent;
-                                enabled: phone.ready && root.files.length > 0;
-                                clicked => {
-                                    root.send-to(index);
-                                }
-                                Text {
-                                    text: "Send";
-                                    color: white;
-                                    font-size: 14px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
-                }
-                // The file tray: each file can be taken off the list on its own.
-                if root.files.length == 0: Tap {
-                    height: 44px;
-                    border-radius: 22px;
-                    background: Palette.accent;
-                    clicked => {
-                        root.choose-files();
-                    }
-                    Text {
-                        text: "Choose a file to send";
-                        color: white;
-                        font-size: 15px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-                if root.files.length > 0: VerticalLayout {
-                    spacing: 6px;
-                    ScrollView {
-                        height: 78px;
-                        VerticalLayout {
-                            spacing: 6px;
-                            for file[index] in root.files: FileRow {
-                                height: 36px;
-                                name: file.name;
-                                detail: file.size;
-                                removable: true;
-                                removed => {
-                                    root.remove-file(index);
-                                }
-                            }
-                        }
-                    }
-                    Tap {
-                        height: 28px;
-                        clicked => {
-                            root.choose-files();
-                        }
-                        Text {
-                            text: "Change files";
-                            color: Palette.accent;
-                            font-size: 14px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
+        if root.pc-mode: Button {
+            width: 160px;
+            height: 44px;
+            label: "Grab";
+            tint: Theme.teal;
+            clicked => {
+                root.grab();
             }
         }
     }
-}
-
-component ProfilePage inherits Rectangle {
-    in property <string> profile-initial;
-    in property <string> profile-name;
-    in property <string> profile-id;
-    callback save-name(string);
-    background: Palette.background;
-    VerticalLayout {
-        padding: 24px;
-        spacing: 16px;
-        alignment: start;
-        Rectangle {
-            height: 32px;
-        }
-        Avatar {
-            width: 112px;
-            height: 112px;
-            initials: root.profile-initial;
-        }
-        Text {
-            text: "Your name";
-            color: Palette.muted;
-            font-size: 13px;
-        }
-        name-field := LineEdit {
-            text: root.profile-name;
-            placeholder-text: "Your name";
-        }
-        Text {
-            text: "Other phones show this name. A new name reaches them after you restart Flick.";
-            color: Palette.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-        Tap {
-            height: 46px;
-            border-radius: 23px;
-            background: Palette.accent;
-            clicked => {
-                root.save-name(name-field.text);
-            }
-            Text {
-                text: "Save name";
-                color: white;
-                font-size: 15px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-        Text {
-            text: root.profile-id;
-            color: Palette.muted;
-            font-size: 12px;
-            horizontal-alignment: center;
-        }
+    if root.waiting && root.pc-mode: Text {
+        x: 0px;
+        y: root.height - 138px;
+        width: root.width;
+        text: "Open your palm, then close your fist.";
+        color: Theme.ink;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    if root.waiting && !root.pc-mode && !root.can-send: Text {
+        x: 0px;
+        y: root.height - 90px;
+        width: root.width;
+        text: "Bring a phone close, then tilt it.";
+        color: Theme.ink;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
     }
 }
 
-component NavBar inherits Rectangle {
-    in-out property <int> page;
-    height: 64px;
-    border-radius: 32px;
-    background: #F4ECE0;
-    HorizontalLayout {
-        padding: 6px;
-        spacing: 6px;
-        for entry[index] in ["Home", "Nearby", "Profile"]: Tap {
-            border-radius: 26px;
-            background: root.page == index ? Palette.accent : transparent;
-            clicked => {
-                root.page = index;
-            }
-            Text {
-                text: entry;
-                font-size: 14px;
-                font-weight: 600;
-                color: root.page == index ? white : Palette.muted;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-    }
-}
-
-// A card for a transfer in progress, sent or received.
 component TransferCard inherits Rectangle {
     in property <string> title;
     in property <string> detail;
@@ -759,50 +2067,49 @@ component TransferCard inherits Rectangle {
     in property <bool> can-cancel;
     callback cancel();
     callback dismiss();
-    background: #0000004D;
+    background: #1E223059;
     TouchArea { }
     Rectangle {
-        width: min(root.width - 48px, 360px);
+        width: min(root.width - 48px, 380px);
         height: 210px;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        border-radius: 28px;
-        background: Palette.surface;
+        border-radius: 24px;
+        background: Theme.surface;
         VerticalLayout {
             padding: 22px;
             spacing: 10px;
             Text {
                 text: root.title;
-                color: Palette.ink;
+                color: Theme.ink;
                 font-size: 17px;
-                font-weight: 600;
+                font-weight: 700;
                 wrap: word-wrap;
             }
             Text {
                 text: root.detail;
-                color: root.finished && !root.ok ? Palette.coral : Palette.muted;
+                color: root.finished && !root.ok ? Theme.rose : Theme.muted;
                 font-size: 13px;
                 wrap: word-wrap;
             }
             Rectangle {
                 height: 8px;
                 border-radius: 4px;
-                background: Palette.outline;
+                background: Theme.background;
                 Rectangle {
                     x: 0px;
                     width: parent.width * clamp(root.progress, 0.0, 1.0);
                     border-radius: 4px;
-                    background: root.finished && !root.ok ? Palette.coral : Palette.teal;
+                    background: root.finished && !root.ok ? Theme.rose : Theme.teal;
                 }
             }
             Rectangle {
                 vertical-stretch: 1;
             }
-            Tap {
-                height: 42px;
-                border-radius: 21px;
-                background: root.finished ? Palette.teal : Palette.coral;
+            Button {
                 visible: root.finished || root.can-cancel;
+                label: root.finished ? "Done" : "Cancel";
+                tint: root.finished ? Theme.teal : Theme.rose;
                 clicked => {
                     if (root.finished) {
                         root.dismiss();
@@ -810,36 +2117,62 @@ component TransferCard inherits Rectangle {
                         root.cancel();
                     }
                 }
-                Text {
-                    text: root.finished ? "Done" : "Cancel";
-                    color: white;
-                    font-size: 15px;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
             }
         }
     }
 }
 
+// ----------------------------------------------------------------------------------------------- the window
+
 export component MainWindow inherits Window {
     title: "Flick";
-    min-width: 380px;
-    min-height: 640px;
-    preferred-width: 440px;
-    preferred-height: 880px;
-    background: Palette.background;
+    icon: @image-url("logo.png");
+    min-width: 640px;
+    min-height: 520px;
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    background: Theme.background;
 
     in-out property <int> page: 0;
     in property <string> profile-name;
     in property <string> profile-initial;
     in property <string> profile-id;
+    in property <image> profile-photo;
+    in property <bool> profile-has-photo;
     in property <[PhoneItem]> phones;
     in property <[FileItem]> files;
     in property <[RecentItem]> recents;
     in property <string> hint;
     in-out property <bool> multi;
+    in property <string> software-status;
+    in property <bool> software-busy;
+    in property <bool> software-picking;
+    in property <[ProgramItem]> software-programs;
+    in property <int> software-chosen;
+    in property <GlitchFx> glitch;
+
+    // The file browser of the home page.
+    in property <[BrowseItem]> browser;
+    in property <bool> scanning;
+    in property <float> storage-percent;
+    in property <string> storage-title;
+    in property <string> storage-text;
+    in property <int> selected-count;
+    in property <string> selected-text;
+    in property <[int]> category-counts;
+    // True while the user picks a file from the PC to PC screen: the choice goes back there.
+    in-out property <bool> pick-for-pc: false;
+
+    // What the PC finds nearby decides what the spotlight offers: Send for a phone, Grab for a PC.
+    in property <bool> nearby-phone;
+    in property <bool> nearby-pc;
+
+    // The camera, shown small while it looks for a hand.
+    in property <bool> camera-live;
+    in property <string> camera-seen;
+    in property <string> pc-hint;
+    // True when the spotlight is for a file that another PC will take with the hand.
+    in property <bool> spot-pc;
 
     // The effect is a picture computed by the program, frame by frame, from a snapshot of this window.
     in property <bool> spot-active;
@@ -882,22 +2215,95 @@ export component MainWindow inherits Window {
     callback grab();
     callback release();
     callback dismiss-spotlight();
+    callback send-nearby();
+    callback choose-photo();
+    callback choose-program();
+    callback list-programs();
+    callback install-programs();
+    callback toggle-program(int);
+    callback filter-programs(string);
+    callback send-programs();
+    callback cancel-programs();
+    callback search(string);
+    callback set-category(int);
+    callback toggle-item(int);
+    callback clear-selection();
+    callback send-selection();
+    callback grab-selection();
+    callback page-changed(int);
+    callback rescan();
 
-    VerticalLayout {
-        Rectangle {
-            vertical-stretch: 1;
+    // The system colour scheme never changes the colours of the widgets of the list.
+    init => {
+        SystemPalette.color-scheme = ColorScheme.light;
+    }
+
+    // The camera runs only on the PC to PC screen, so Rust is told when the screen changes.
+    changed page => {
+        if (root.page != 0) {
+            root.pick-for-pc = false;
+        }
+        root.page-changed(root.page);
+    }
+
+    // The sidebar has icons only on a narrow window. Both blocks are placed by hand, not in a layout, because their
+    // size depends on the window and a layout would depend on its content in turn.
+    property <bool> compact: root.width < 820px;
+    property <length> side: root.compact ? 76px : 232px;
+    Sidebar {
+        x: 0px;
+        y: 0px;
+        width: root.side;
+        height: root.height;
+        page <=> root.page;
+        compact: root.compact;
+        profile-name: root.profile-name;
+        profile-initial: root.profile-initial;
+        profile-photo: root.profile-photo;
+        profile-has-photo: root.profile-has-photo;
+    }
+    Rectangle {
+        x: root.side;
+        y: 0px;
+        width: root.width - root.side;
+        height: root.height;
+        content := Rectangle {
+            background: Theme.background;
             if root.page == 0: HomePage {
-                profile-initial: root.profile-initial;
+                items: root.browser;
                 recents: root.recents;
-                send => {
-                    root.choose-files();
-                    root.page = 1;
-                }
-                receive => {
-                    root.page = 1;
-                }
-                profile => {
+                scanning: root.scanning;
+                storage-percent: root.storage-percent;
+                storage-title: root.storage-title;
+                storage-text: root.storage-text;
+                selected-count: root.selected-count;
+                selected-text: root.selected-text;
+                counts: root.category-counts;
+                for-pc: root.pick-for-pc;
+                done-picking => {
+                    root.pick-for-pc = false;
                     root.page = 2;
+                }
+                browse => {
+                    root.choose-files();
+                }
+                rescan => {
+                    root.rescan();
+                }
+                search(text) => {
+                    root.search(text);
+                }
+                set-category(index) => {
+                    root.set-category(index);
+                }
+                toggle-item(index) => {
+                    root.toggle-item(index);
+                }
+                clear-selection => {
+                    root.clear-selection();
+                }
+                send-selection => {
+                    root.send-selection();
                 }
                 open-recent(index) => {
                     root.open-recent(index);
@@ -910,10 +2316,6 @@ export component MainWindow inherits Window {
                 phones: root.phones;
                 files: root.files;
                 hint: root.hint;
-                holding: root.holding;
-                release => {
-                    root.release();
-                }
                 multi <=> root.multi;
                 choose-files => {
                     root.choose-files();
@@ -928,23 +2330,65 @@ export component MainWindow inherits Window {
                     root.multi-changed(on);
                 }
             }
-            if root.page == 2: ProfilePage {
+            if root.page == 2: PcPage {
+                phones: root.phones;
+                files: root.files;
+                holding: root.holding;
+                camera-live: root.camera-live;
+                camera-seen: root.camera-seen;
+                pc-hint: root.pc-hint;
+                grab-selection => {
+                    root.grab-selection();
+                }
+                release => {
+                    root.release();
+                }
+                go-files => {
+                    root.pick-for-pc = true;
+                    root.page = 0;
+                }
+            }
+            if root.page == 3: SoftwarePage {
+                status: root.software-status;
+                busy: root.software-busy;
+                picking: root.software-picking;
+                programs: root.software-programs;
+                chosen-count: root.software-chosen;
+                choose-program => {
+                    root.choose-program();
+                }
+                list-programs => {
+                    root.list-programs();
+                }
+                install-programs => {
+                    root.install-programs();
+                }
+                toggle-program(index) => {
+                    root.toggle-program(index);
+                }
+                filter-programs(text) => {
+                    root.filter-programs(text);
+                }
+                send-programs => {
+                    root.send-programs();
+                }
+                cancel-programs => {
+                    root.cancel-programs();
+                }
+            }
+            if root.page == 4: ProfilePage {
                 profile-initial: root.profile-initial;
                 profile-name: root.profile-name;
                 profile-id: root.profile-id;
+                profile-photo: root.profile-photo;
+                profile-has-photo: root.profile-has-photo;
+                glitch: root.glitch;
                 save-name(name) => {
                     root.save-name(name);
                 }
-            }
-        }
-        Rectangle {
-            height: 84px;
-            background: Palette.background;
-            NavBar {
-                x: 20px;
-                y: 10px;
-                width: parent.width - 40px;
-                page <=> root.page;
+                choose-photo => {
+                    root.choose-photo();
+                }
             }
         }
     }
@@ -976,6 +2420,12 @@ export component MainWindow inherits Window {
         card-dy: root.spot-dy;
         card-opacity: root.spot-opacity;
         waiting: root.spot-waiting;
+        pc-mode: root.spot-pc;
+        can-send: root.nearby-phone;
+        can-grab: root.nearby-pc;
+        send => {
+            root.send-nearby();
+        }
         grab => {
             root.grab();
         }

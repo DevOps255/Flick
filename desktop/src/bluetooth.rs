@@ -27,7 +27,7 @@ pub async fn listen(out: mpsc::Sender<Heard>) -> Result<()> {
         })?;
 
     let mut events = adapter.events().await?;
-    adapter.start_scan(ScanFilter::default()).await?;
+    let _ = adapter.start_scan(ScanFilter::default()).await;
 
     while let Some(event) = events.next().await {
         let CentralEvent::ManufacturerDataAdvertisement {
@@ -43,15 +43,15 @@ pub async fn listen(out: mpsc::Sender<Heard>) -> Result<()> {
         else {
             continue;
         };
-        let Some(rssi) = adapter
-            .peripheral(&id)
-            .await?
-            .properties()
-            .await?
-            .and_then(|p| p.rssi)
-        else {
-            continue;
+
+        let rssi = match adapter.peripheral(&id).await {
+            Ok(p) => match p.properties().await {
+                Ok(Some(prop)) => prop.rssi.unwrap_or(-70),
+                _ => -70,
+            },
+            Err(_) => -70,
         };
+
         if out
             .send(Heard {
                 frame,

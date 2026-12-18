@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Flick">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D246F2"/>
+      <stop offset="1" stop-color="#6A67F0"/>
+    </linearGradient>
+  </defs>
+  <path d="M112,0 H400 A112,112 0 0 1 512,112 V400 A112,112 0 0 1 400,512 H112 A112,112 0 0 1 0,400 V112 A112,112 0 0 1 112,0 Z" fill="url(#tile)"/>
+  <path d="M181,128 H181 A31,31 0 0 1 212,159 V359 A31,31 0 0 1 181,390 H181 A31,31 0 0 1 150,359 V159 A31,31 0 0 1 181,128 Z" fill="#FFFFFF" fill-opacity="1.0"/>
+  <path d="M179,128 H351 A29,29 0 0 1 380,157 V157 A29,29 0 0 1 351,186 H179 A29,29 0 0 1 150,157 V157 A29,29 0 0 1 179,128 Z" fill="#FFFFFF" fill-opacity="1.0"/>
+  <path d="M235,238 H303 A30,30 0 0 1 333,268 V268 A30,30 0 0 1 303,298 H235 A30,30 0 0 1 205,268 V268 A30,30 0 0 1 235,238 Z" fill="#FFFFFF" fill-opacity="0.78"/>
+  <path d="M373,232 H373 A17,17 0 0 1 390,249 V281 A17,17 0 0 1 373,298 H373 A17,17 0 0 1 356,281 V249 A17,17 0 0 1 373,232 Z" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M423,240 H423 A11,11 0 0 1 434,251 V279 A11,11 0 0 1 423,290 H423 A11,11 0 0 1 412,279 V251 A11,11 0 0 1 423,240 Z" fill="#FFFFFF" fill-opacity="0.35"/>
+</svg>

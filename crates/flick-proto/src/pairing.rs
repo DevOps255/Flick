@@ -28,8 +28,8 @@ const PATH_LOSS_EXPONENT: f32 = 2.2;
 const GESTURE_WINDOW_MS: u64 = 2_500;
 /// A gesture made on the other phone is answered within this many milliseconds, or it is old news.
 const HEARD_GESTURE_WINDOW_MS: u64 = 1_500;
-/// A phone weaker than this, about two metres, is too far to be the one the user means.
-const NEAR_RSSI_DBM: f32 = -65.0;
+/// A phone weaker than this is too far to be the one the user means.
+const NEAR_RSSI_DBM: f32 = -82.0;
 /// A phone this strong is touching. Held for [`CONTACT_HOLD_MS`] it pairs without any gesture.
 const CONTACT_RSSI_DBM: f32 = -52.0;
 const CONTACT_HOLD_MS: u64 = 400;
@@ -138,11 +138,18 @@ struct PeerState {
 pub struct Pairing {
     peers: HashMap<[u8; 8], PeerState>,
     own_gesture_ms: Option<u64>,
+    contact_disabled: bool,
 }
 
 impl Pairing {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Makes a gesture the only way to pair. A phone lying next to this device, even touching it, never pairs.
+    /// A computer on a desk has phones lying next to it all day, so it has no use for the contact rule.
+    pub fn disable_contact(&mut self) {
+        self.contact_disabled = true;
     }
 
     /// Records a frame heard at `now_ms` with the signal strength it arrived with.
@@ -190,7 +197,9 @@ impl Pairing {
 
     /// Checks whether a pairing happened. A pairing is reported once.
     pub fn poll(&mut self, now_ms: u64) -> Outcome {
-        self.track_contacts(now_ms);
+        if !self.contact_disabled {
+            self.track_contacts(now_ms);
+        }
 
         // 1. The user made the gesture here. The closest near phone is the one meant.
         if let Some(own) = self.own_gesture_ms {
@@ -225,20 +234,22 @@ impl Pairing {
         }
 
         // 3. A phone is held against this one.
-        let touching: Vec<[u8; 8]> = self
-            .peers
-            .iter()
-            .filter(|(_, p)| !p.contact_used)
-            .filter(|(_, p)| {
-                p.contact_since_ms
-                    .is_some_and(|since| now_ms.saturating_sub(since) >= CONTACT_HOLD_MS)
-            })
-            .map(|(key, _)| *key)
-            .collect();
-        if !touching.is_empty() {
-            if let Decision::Paired(key) = self.decide(now_ms, now_ms, |_| true) {
-                if touching.contains(&key) {
-                    return self.paired(key);
+        if !self.contact_disabled {
+            let touching: Vec<[u8; 8]> = self
+                .peers
+                .iter()
+                .filter(|(_, p)| !p.contact_used)
+                .filter(|(_, p)| {
+                    p.contact_since_ms
+                        .is_some_and(|since| now_ms.saturating_sub(since) >= CONTACT_HOLD_MS)
+                })
+                .map(|(key, _)| *key)
+                .collect();
+            if !touching.is_empty() {
+                if let Decision::Paired(key) = self.decide(now_ms, now_ms, |_| true) {
+                    if touching.contains(&key) {
+                        return self.paired(key);
+                    }
                 }
             }
         }
@@ -394,7 +405,7 @@ mod tests {
     #[test]
     fn a_phone_that_is_too_far_is_not_paired() {
         let mut p = Pairing::new();
-        p.on_frame(&frame(1, false, 0), -80, 1_000);
+        p.on_frame(&frame(1, false, 0), -85, 1_000);
         p.on_own_gesture(1_100);
         assert!(matches!(p.poll(1_200), Outcome::Pending));
     }
@@ -466,6 +477,24 @@ mod tests {
         assert!(
             matches!(p.poll(2_500), Outcome::Pending),
             "phones lying side by side do not pair in a loop"
+        );
+    }
+
+    #[test]
+    fn disabling_contact_requires_a_gesture_to_pair() {
+        let mut p = Pairing::new();
+        p.disable_contact();
+        for t in (1_000..=2_000).step_by(100) {
+            p.on_frame(&frame(1, false, 0), -45, t);
+            assert!(
+                matches!(p.poll(t), Outcome::Pending),
+                "no contact pairing at {t}"
+            );
+        }
+        p.on_own_gesture(2_100);
+        assert!(
+            matches!(p.poll(2_200), Outcome::Paired(_)),
+            "a gesture still pairs"
         );
     }
 

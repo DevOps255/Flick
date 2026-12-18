@@ -23,7 +23,7 @@
 </p>
 
 Flick is a free and open source app that sends files between phones, and between a phone and a PC, when they are next to each other.
-Pick a file, tilt your phone or touch it to the other one, and the transfer starts. Nothing to scan,
+Pick a file, tilt your phone next to the other one, and the transfer starts. Nothing to scan,
 nothing to type, no account, no internet, no cloud.
 
 <p align="center">
@@ -33,8 +33,8 @@ nothing to type, no account, no internet, no cloud.
 ## How it feels
 
 1. Open Flick on two phones. They find each other over Bluetooth.
-2. Choose what to send: documents, downloads, videos, music, apps or photos.
-3. Tilt your phone, or hold it against the other one. A glow climbs, gathers at the notch, and a wave
+2. Choose what to send. The home screen is a file browser: a search field, the space left on the phone, and one tab for documents, downloads, videos, music, apps and photos.
+3. Tilt your phone near the other one. Only a tilt pairs: a phone lying next to another one, even touching it, does nothing. A glow climbs, gathers at the notch, and a wave
    strikes down the screen, with a vibration that grows with the glow. Both phones play it together.
 4. With a file already chosen and the Nearby screen open, the transfer starts by itself as the phones meet. Otherwise, choose a file and bring the phones together again.
    The file travels over a direct, encrypted Wi-Fi link.
@@ -71,7 +71,7 @@ nothing to type, no account, no internet, no cloud.
 
 ```mermaid
 flowchart LR
-    A[Bluetooth frames<br/>who is near, how close] --> B[Pairing<br/>gesture, touch, closest phone]
+    A[Bluetooth frames<br/>who is near, how close] --> B[Pairing<br/>gesture, closest phone]
     B --> C[Link<br/>shared Wi-Fi or Wi-Fi Direct]
     C --> D[TLS check<br/>certificate proves the phone]
     D --> E[Transfer<br/>HTTPS, SHA-256, Downloads/Flick]
@@ -110,7 +110,7 @@ The full design, with the frame layout, the pairing rules and the sequence of a 
 | Core | Rust 1.97.1, Tokio, a vendored LocalSend core (HTTPS server and client, certificates) |
 | Bridge | UniFFI 0.28 generates the Kotlin API from Rust, `cargo-ndk` builds `libflick_ffi.so` for every Android processor |
 | App | Kotlin 2.0, Jetpack Compose with Material 3, Navigation Compose, Hilt, Room, DataStore, Coroutines and Flow |
-| Desktop | Slint for the interface, `btleplug` and BlueZ (`bluer`) or the Windows Bluetooth API for the radio, the same Rust core as the phone |
+| Desktop | Slint for the interface, `btleplug` and BlueZ (`bluer`) or the Windows Bluetooth API for the radio, `nokhwa` and ONNX Runtime (`ort`) with Google's MediaPipe hand models for the hand gesture between PCs, the same Rust core as the phone |
 | Radio | Bluetooth Low Energy advertising and scanning, Wi-Fi Direct (`WifiP2pManager`), shared Wi-Fi |
 | Effects | AGSL runtime shader on Android 13 and later, blur on Android 12 |
 | Files | MediaStore, Coil thumbnails with a video decoder, FuzzyWuzzy search |
@@ -187,7 +187,7 @@ Do not enable resource shrinking: the screens look their artwork up by name, and
 cargo run --release --manifest-path desktop/Cargo.toml
 ```
 
-On Linux install `libdbus-1-dev pkg-config libfontconfig1-dev libxkbcommon-dev` first. Details are in [desktop/README.md](desktop/README.md).
+On Linux install `libdbus-1-dev pkg-config libfontconfig1-dev libxkbcommon-dev libv4l-dev libclang-dev` first. Details are in [desktop/README.md](../../Downloads/Flick-fichiers-modifies%20(2)/desktop/README.md).
 
 ### Artwork
 

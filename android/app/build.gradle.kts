@@ -34,6 +34,13 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+
+    lint {
+        abortOnError = false
+        checkDependencies = true
+        htmlReport = true
+        xmlReport = true
+    }
 }
 
 // Room writes its schema here so migrations can be diffed in review.

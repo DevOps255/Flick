@@ -35,9 +35,9 @@ impl Default for TiltConfig {
     fn default() -> Self {
         Self {
             window_ms: 600,
-            min_angle: 0.35,
-            min_peak_rate: 0.8,
-            max_off_axis: 0.8,
+            min_angle: 0.30,
+            min_peak_rate: 0.6,
+            max_off_axis: 0.85,
             cooldown_ms: 1_000,
         }
     }

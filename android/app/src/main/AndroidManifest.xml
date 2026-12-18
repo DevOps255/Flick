@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The pairing effect vibrates with the glow. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
 
     <!-- The send screen lists photos, videos and music from the media store. -->

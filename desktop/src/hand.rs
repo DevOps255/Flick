@@ -14,16 +14,19 @@ const WRIST: usize = 0;
 /// it bends sideways and tells nothing about an open or a closed hand.
 const FINGERS: [(usize, usize); 4] = [(5, 8), (9, 12), (13, 16), (17, 20)];
 
-/// A finger whose tip is at least this many times farther from the wrist than its knuckle is stretched.
-const STRETCHED_RATIO: f32 = 1.7;
-/// A finger whose tip is at most this many times farther from the wrist than its knuckle is curled.
-const CURLED_RATIO: f32 = 1.35;
+/// A hand is open when its fingers reach this many times farther from the wrist than their knuckles, on average,
+/// and none of them is bent. The average is used, not each finger, because a tilted hand shortens one or two.
+const OPEN_MEAN_RATIO: f32 = 1.65;
+const OPEN_MIN_RATIO: f32 = 1.35;
+/// A hand is closed when its fingers reach no more than this, on average, and none of them sticks out.
+const FIST_MEAN_RATIO: f32 = 1.4;
+const FIST_MAX_RATIO: f32 = 1.8;
 
 /// How long a pose must hold before it counts, so one noisy frame does nothing.
-const OPEN_HOLD_MS: u64 = 250;
-const FIST_HOLD_MS: u64 = 150;
+const OPEN_HOLD_MS: u64 = 200;
+const FIST_HOLD_MS: u64 = 100;
 /// The fist must follow an open palm within this time, otherwise it is just a fist.
-const GRAB_WINDOW_MS: u64 = 1_500;
+const GRAB_WINDOW_MS: u64 = 2_500;
 /// While the palm stays open, it is reported again this often, so a PC that waits keeps knowing it.
 const OPEN_REPEAT_MS: u64 = 1_000;
 /// No hand for this long forgets the pose being held.
@@ -52,12 +55,27 @@ fn reach(hand: &Landmarks, knuckle: usize, tip: usize) -> f32 {
 
 pub fn classify(hand: &Landmarks) -> Pose {
     let reaches = FINGERS.map(|(knuckle, tip)| reach(hand, knuckle, tip));
-    if reaches.iter().all(|r| *r >= STRETCHED_RATIO) {
+    let mean = reaches.iter().sum::<f32>() / reaches.len() as f32;
+    let min = reaches.iter().copied().fold(f32::MAX, f32::min);
+    let max = reaches.iter().copied().fold(f32::MIN, f32::max);
+    if mean >= OPEN_MEAN_RATIO && min >= OPEN_MIN_RATIO {
         Pose::OpenPalm
-    } else if reaches.iter().all(|r| *r <= CURLED_RATIO) {
+    } else if mean <= FIST_MEAN_RATIO && max <= FIST_MAX_RATIO {
         Pose::Fist
     } else {
         Pose::Other
+    }
+}
+
+impl Pose {
+    /// What the screen says the camera sees.
+    pub fn label(pose: Option<Pose>) -> &'static str {
+        match pose {
+            None => "No hand seen",
+            Some(Pose::OpenPalm) => "Open palm",
+            Some(Pose::Fist) => "Closed fist",
+            Some(Pose::Other) => "Hand seen, not open or closed",
+        }
     }
 }
 
@@ -169,6 +187,21 @@ mod tests {
         let mut hand = hand_with_reach(1.1);
         hand[8] = [-0.3, -3.0, 0.0];
         assert_eq!(classify(&hand), Pose::Other);
+    }
+
+    #[test]
+    fn a_tilted_open_hand_with_one_short_finger_is_still_open() {
+        let mut hand = hand_with_reach(2.0);
+        // The little finger is foreshortened.
+        hand[20] = [0.1, -1.0 - 0.45, 0.0];
+        assert_eq!(classify(&hand), Pose::OpenPalm);
+    }
+
+    #[test]
+    fn a_loose_fist_with_one_finger_half_out_is_still_a_fist() {
+        let mut hand = hand_with_reach(1.1);
+        hand[8] = [-0.3, -1.5, 0.0];
+        assert_eq!(classify(&hand), Pose::Fist);
     }
 
     #[test]

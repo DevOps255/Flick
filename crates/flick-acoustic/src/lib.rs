@@ -234,6 +234,10 @@ fn band_energy(block: &[f32]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Barrier, Mutex};
+    use std::thread;
+
+    static DECODER_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     /// Deterministic noise, so the test does not need a random number crate.
     fn noise(seed: &mut u32, amplitude: f32) -> f32 {
@@ -242,8 +246,32 @@ mod tests {
     }
 
     fn hear(samples: &[f32], chunk: usize) -> Option<Vec<u8>> {
+        let _guard = DECODER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let mut decoder = Decoder::new().unwrap();
         samples.chunks(chunk).find_map(|c| decoder.push(c))
+    }
+
+    #[test]
+    fn concurrent_encoders_are_safe() {
+        const WORKERS: usize = 8;
+        let barrier = Arc::new(Barrier::new(WORKERS));
+        let workers: Vec<_> = (0..WORKERS)
+            .map(|worker| {
+                let barrier = Arc::clone(&barrier);
+                thread::spawn(move || {
+                    barrier.wait();
+                    for _ in 0..10 {
+                        let wave = encode(&[worker as u8; 18]).unwrap();
+                        assert!(!wave.is_empty());
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
     }
 
     #[test]

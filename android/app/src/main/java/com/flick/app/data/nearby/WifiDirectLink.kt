@@ -81,11 +81,27 @@ class WifiDirectLink @Inject constructor(@ApplicationContext private val context
 
         val config = WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(passphrase).build()
         if (create) {
-            await { p2p.createGroup(ch, config, it) }
-            withTimeout(GROUP_TIMEOUT_MS) { waitForGroup(p2p, ch) }
+            createWithRetry(p2p, ch, config)
         } else {
             join(p2p, ch, config)
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun createWithRetry(p2p: WifiP2pManager, ch: WifiP2pManager.Channel, config: WifiP2pConfig): Joined {
+        var lastError: Throwable? = null
+        repeat(3) { _ ->
+            try {
+                runCatching { await { p2p.removeGroup(ch, it) } }
+                delay(300L)
+                await { p2p.createGroup(ch, config, it) }
+                return withTimeout(GROUP_TIMEOUT_MS) { waitForGroup(p2p, ch) }
+            } catch (e: Exception) {
+                lastError = e
+                delay(1_000L)
+            }
+        }
+        throw lastError ?: IllegalStateException("Could not create Wi-Fi Direct group.")
     }
 
     /**

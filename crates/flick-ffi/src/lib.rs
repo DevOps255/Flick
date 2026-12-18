@@ -221,8 +221,12 @@ pub struct PairingEngine {
 impl PairingEngine {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
+        // Only a gesture pairs. A device lying next to this phone, even touching it, never does, so a phone left on a
+        // table next to a computer does not pair again each time its signal drops out and comes back.
+        let mut pairing = flick_proto::pairing::Pairing::new();
+        pairing.disable_contact();
         Arc::new(Self {
-            inner: Mutex::new(flick_proto::pairing::Pairing::new()),
+            inner: Mutex::new(pairing),
         })
     }
 
@@ -598,7 +602,15 @@ impl FlickNode {
             .into_iter()
             .map(|f| {
                 // SAFETY: Kotlin detached the descriptor, so nobody else owns or closes it.
+                #[cfg(unix)]
                 let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(f.fd) };
+                #[cfg(windows)]
+                let file = unsafe {
+                    use std::os::windows::io::FromRawHandle;
+                    std::fs::File::from_raw_handle(f.fd as usize as *mut _)
+                };
+                #[cfg(not(any(unix, windows)))]
+                let file: std::fs::File = panic!("unsupported platform");
                 flick_core::OutgoingFile::from_file(file, f.name, f.size)
             })
             .collect();
@@ -735,6 +747,31 @@ mod tests {
         engine.on_own_gesture(1_500);
         assert!(matches!(engine.poll(1_600), PairingResult::Paired { .. }));
         assert_eq!(engine.phones(1_800).len(), 1);
+    }
+
+    #[test]
+    fn a_phone_lying_next_to_this_one_never_pairs_through_the_ffi() {
+        let announcement = AnnouncementData {
+            fingerprint_prefix: vec![7; 8],
+            ipv4: vec![10, 0, 0, 4],
+            port: 1,
+            nonce: vec![0; 4],
+        };
+        let engine = PairingEngine::new();
+        for now in (1_000..=9_000u64).step_by(100) {
+            engine
+                .on_frame(
+                    BleFrameData {
+                        announcement: announcement.clone(),
+                        gesture: false,
+                        gesture_seq: 0,
+                    },
+                    -40,
+                    now,
+                )
+                .unwrap();
+            assert!(matches!(engine.poll(now), PairingResult::Pending));
+        }
     }
 
     #[test]

@@ -455,14 +455,26 @@ impl HandTracker {
         } else {
             sigmoid(presence)
         };
+        if std::env::var_os("FLICK_DEBUG_HAND").is_some() {
+            eprintln!("hand presence {presence:.2}");
+        }
         if presence < HAND_MIN_PRESENCE {
             return Ok(None);
         }
         let side = self.landmark_side as f32;
+        // The model prints pixels of its input, from 0 to 224. Some conversions print from 0 to 1 instead,
+        // which is recognised by the numbers never going past 2.
+        let largest = (0..21)
+            .flat_map(|i| [points[i * 3].abs(), points[i * 3 + 1].abs()])
+            .fold(0.0f32, f32::max);
+        let to_pixels = if largest <= 2.0 { side } else { 1.0 };
         let mut hand = [[0.0f32; 3]; 21];
         for (i, point) in hand.iter_mut().enumerate() {
-            let (x, y) = window.to_picture(points[i * 3] / side, points[i * 3 + 1] / side);
-            *point = [x, y, points[i * 3 + 2] / side * window.size];
+            let (x, y) = window.to_picture(
+                points[i * 3] * to_pixels / side,
+                points[i * 3 + 1] * to_pixels / side,
+            );
+            *point = [x, y, points[i * 3 + 2] * to_pixels / side * window.size];
         }
         Ok(Some(hand))
     }

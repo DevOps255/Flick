@@ -42,7 +42,7 @@ sequenceDiagram
     A->>B: Bluetooth frame: fingerprint prefix, address, port, gesture flag
     B->>A: Bluetooth frame, the same
     Note over A,B: Both smooth the signal strength and estimate the distance
-    A->>A: The user tilts the phone, or holds it against B
+    A->>A: The user tilts the phone near B
     A->>B: Next frame has the gesture flag up
     Note over A,B: A pairs with the closest near phone. B hears the gesture and pairs back.
     A->>B: Link: same Wi-Fi, or Wi-Fi Direct group (A and B agree on its name and password alone)
@@ -110,8 +110,10 @@ forgotten, so it cannot fire the moment the cooldown ends.
 **Flick** (`flick-gesture/src/lib.rs`). A short sharp push of the phone sends the file. A low pass filter with a weight of 0.9 estimates gravity,
 and subtracting it leaves the acceleration of the hand. A flick is a burst above 14 m/s squared that settles within 250 ms.
 
-**Contact.** Two phones held together give the strongest signal a phone can see. A signal of at least -52 dBm held for 0.4 seconds counts as a pairing
-with no gesture. The phone must fall below -62 dBm before a contact can pair again, so phones lying side by side do not pair in a loop.
+**Contact.** Two phones held together give the strongest signal a phone can see. A signal of at least -52 dBm held for 0.4 seconds used to count as a
+pairing with no gesture. It is turned off (`Pairing::disable_contact`) on the phone and on the PC, because a device lying next to another one made
+them pair again each time the signal dropped out and came back. Only a gesture pairs. The rule is still in the engine, and its tests too, for a
+device that wants it back.
 
 ## Pairing
 
@@ -211,7 +213,7 @@ shows it, and deletes the private copy.
 | Hearing frames | Android Bluetooth scanner | `btleplug` |
 | Being heard | Android advertiser | BlueZ through `bluer`, or the Windows Bluetooth publisher |
 | Pairing | `flick-proto` | `flick-proto`, the same engine |
-| Gesture | Gyroscope tilt, contact | Made on the phone. The PC pairs back when it hears the flag |
+| Gesture | Gyroscope tilt | Made on the phone. The PC pairs back when it hears the flag |
 | Reaching the other device | Shared Wi-Fi or a Wi-Fi Direct group | Shared Wi-Fi, or the network of the phone, which the PC joins like any Wi-Fi network |
 | Transfer | `flick-core` | `flick-core` |
 | Effect | AGSL shader on the live screen | The same maths on a snapshot of the window, computed in Rust (`desktop/src/effect.rs`), the same timeline |
@@ -220,8 +222,20 @@ A PC cannot create the kind of network a phone makes, it can only join one. The 
 
 Two PCs have no phone to make the network, so one of them does, by the same rule: the larger fingerprint prefix creates. On Linux it is a NetworkManager hotspot, asked for the 5 GHz band first (channel 149, then 36, with no radar sharing) and for 2.4 GHz only if the card cannot host there. On Windows it is a Wi-Fi Direct group owner with legacy settings, which any Wi-Fi card sees as an ordinary network. The devices are next to each other, so the fast 5 GHz band is the right one. The other PC joins like it joins a phone's network.
 
-The PC makes no gesture. The phone does, and its next Bluetooth frame carries the flag. The PC hears it and pairs back, so both start together. With files already chosen on either side,
+A phone makes the gesture, and its next Bluetooth frame carries the flag. The PC hears it and pairs back, so both start together. With files already chosen on either side,
 the pairing starts the send.
+
+### The hand gesture between PCs
+
+Two PCs use the camera. A closed fist after an open palm is the gesture, and it raises the same flag in the Bluetooth frame for 2.5 seconds, so the pairing engine is unchanged. The other PC is ready to receive while its camera has seen an open palm in the last 8 seconds. Three rules keep the gesture deliberate:
+
+- The flag of a PC is ignored by the other PC unless that PC shows an open palm.
+- Pairing by contact is turned off on every device, so two devices side by side never pair as if they touched.
+- A PC is trusted to send only while the user shows an open palm to the receiving PC.
+
+A PC is recognised by its fingerprint prefix, which starts with zeros (`identity::is_hosted_by_phones`). About one phone in 4096 has such a prefix and would be treated as a PC.
+
+The camera runs only while the PC to PC screen is open, and that screen shows a preview of it with the hand drawn on it, to see what it sees. Between a phone and a PC the camera is never used. `desktop/src/vision.rs` runs Google's MediaPipe palm detector and hand landmark models in ONNX Runtime. The palm detector sees the whole picture and gives the palm, and the landmark model sees one hand cropped and turned upright from it, and gives 21 points. Once a hand is found, the next frame is cropped around the previous points, and the palm detector only runs again when the hand is lost. `desktop/src/hand.rs` classifies the 21 points: it compares how far each fingertip reaches from the wrist with how far its knuckle does, which does not depend on the size or the rotation of the hand.
 
 ## The AirDrop effect
 

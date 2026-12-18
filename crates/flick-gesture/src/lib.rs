@@ -36,7 +36,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             gravity_alpha: 0.9,
-            peak_threshold: 14.0,
+            peak_threshold: 8.0,
             max_burst_ms: 250,
             cooldown_ms: 800,
         }
@@ -186,7 +186,7 @@ mod tests {
         let flicks = run(&mut det, 0, &readings);
         assert_eq!(flicks.len(), 1);
         assert!(flicks[0].direction[0] > 0.9);
-        assert!(flicks[0].peak > 14.0);
+        assert!(flicks[0].peak > 8.0);
     }
 
     #[test]

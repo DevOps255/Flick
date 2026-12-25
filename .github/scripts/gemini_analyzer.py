@@ -57,25 +57,31 @@ Analyze the build / test failure below and produce a structured Markdown report:
     analysis_result = None
     last_error = None
 
-    for idx, key in enumerate(keys, 1):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
-        payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+    models = ["gemini-1.5-flash", "gemini-2.0-flash-exp", "gemini-1.5-pro"]
 
-        try:
-            print(f"[*] Attempting Gemini API call with Key #{idx}...")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                analysis_result = f"### 🤖 Gemini AI Analysis & Auto-Fix ({component_name}) [Key #{idx}]\n\n{text}"
-                print(f"[+] Gemini API call succeeded with Key #{idx}!")
-                break
-        except urllib.error.HTTPError as e:
-            last_error = f"HTTP {e.code}: {e.reason}"
-            print(f"[!] Key #{idx} failed with {last_error}. Attempting next key if available...")
-        except Exception as e:
-            last_error = str(e)
-            print(f"[!] Key #{idx} failed with error: {last_error}. Attempting next key...")
+    for idx, key in enumerate(keys, 1):
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+
+            try:
+                print(f"[*] Attempting Gemini API call with Key #{idx} (Model: {model})...")
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    analysis_result = f"### 🤖 Gemini AI Analysis & Auto-Fix ({component_name}) [Key #{idx} | {model}]\n\n{text}"
+                    print(f"[+] Gemini API call succeeded with Key #{idx} ({model})!")
+                    break
+            except urllib.error.HTTPError as e:
+                last_error = f"HTTP {e.code}: {e.reason}"
+                print(f"[!] Key #{idx} ({model}) failed with {last_error}. Trying next model/key...")
+            except Exception as e:
+                last_error = str(e)
+                print(f"[!] Key #{idx} ({model}) failed with error: {last_error}...")
+
+        if analysis_result:
+            break
 
     if not analysis_result:
         analysis_result = f"### ⚠️ Gemini API Calls Exhausted\nAll {len(keys)} provided Gemini API keys failed or were rate-limited.\nLast error: `{last_error}`\n\n**Log Snippet**:\n```\n{log_content[:2000]}\n```"

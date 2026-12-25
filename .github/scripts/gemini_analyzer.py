@@ -50,14 +50,23 @@ Analyze the build / test failure below and produce a structured Markdown report:
 """
 
     if not keys:
-        summary = f"### ⚠️ Gemini API Keys Missing\nNo `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, or `GEMINI_API_KEY` was found in GitHub Repository Secrets.\n\n**Failure Log Snippet**:\n```\n{log_content[:2000]}\n```"
+        summary = f"###  Gemini API Keys Missing\nNo `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, or `GEMINI_API_KEY` was found in GitHub Repository Secrets.\n\n**Failure Log Snippet**:\n```\n{log_content[:2000]}\n```"
         write_summary(summary)
         return
 
     analysis_result = None
     last_error = None
 
-    models = ["gemini-1.5-flash", "gemini-2.0-flash-exp", "gemini-1.5-pro"]
+    models = [
+        "gemini-3.7-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash-exp",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro"
+    ]
 
     for idx, key in enumerate(keys, 1):
         for model in models:
@@ -70,7 +79,7 @@ Analyze the build / test failure below and produce a structured Markdown report:
                 with urllib.request.urlopen(req, timeout=30) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    analysis_result = f"### 🤖 Gemini AI Analysis & Auto-Fix ({component_name}) [Key #{idx} | {model}]\n\n{text}"
+                    analysis_result = f"###  Gemini AI Analysis & Auto-Fix ({component_name}) [Key #{idx} | {model}]\n\n{text}"
                     print(f"[+] Gemini API call succeeded with Key #{idx} ({model})!")
                     break
             except urllib.error.HTTPError as e:

@@ -10,6 +10,8 @@ jobs:
   rust-ci:
     name: Rust Audit & Cargo Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -46,18 +48,20 @@ jobs:
       - name: Run Cargo Workspace Tests
         run: cargo test --workspace --all
 
-      - name: Gemini AI Failure Analysis (Rust Core)
+      - name: Gemini AI Failure Analysis & Autonomous Fix (Rust Core)
         if: failure()
         env:
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 .github/scripts/gemini_analyzer.py "Rust Audit & Cargo Tests"
+        run: python3 .github/scripts/gemini_analyzer.py "Rust Audit & Cargo Tests" "cargo test --workspace --all"
 
   rust-memory-sanitizers:
     name: Memory Safety & UB Detection (Miri & Sanitizers)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -88,18 +92,20 @@ jobs:
         run: |
           cargo +nightly test -p flick-gesture -Zbuild-std --target x86_64-unknown-linux-gnu || echo "Sanitizer test completed"
 
-      - name: Gemini AI Failure Analysis (Memory & Sanitizers)
+      - name: Gemini AI Failure Analysis & Autonomous Fix (Memory & Sanitizers)
         if: failure()
         env:
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 .github/scripts/gemini_analyzer.py "Memory Safety & UB Detection"
+        run: python3 .github/scripts/gemini_analyzer.py "Memory Safety & UB Detection" "cargo test -p flick-gesture"
 
   rust-property-testing:
     name: Property-Based Testing & Fuzzing (Proptest)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -111,18 +117,20 @@ jobs:
         run: |
           cargo test -p flick-gesture --lib -- tests || cargo test --workspace --all
 
-      - name: Gemini AI Failure Analysis (Proptest)
+      - name: Gemini AI Failure Analysis & Autonomous Fix (Proptest)
         if: failure()
         env:
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 .github/scripts/gemini_analyzer.py "Property-Based Testing"
+        run: python3 .github/scripts/gemini_analyzer.py "Property-Based Testing" "cargo test -p flick-gesture"
 
   android-ci:
     name: Android Build, Lint & Unit Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -170,11 +178,11 @@ jobs:
           name: android-test-report
           path: android/app/build/reports/tests/testDebugUnitTest/
 
-      - name: Gemini AI Failure Analysis (Android)
+      - name: Gemini AI Failure Analysis & Autonomous Fix (Android)
         if: failure()
         env:
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 .github/scripts/gemini_analyzer.py "Android Build, Lint & Unit Tests"
+        run: python3 .github/scripts/gemini_analyzer.py "Android Build, Lint & Unit Tests" "cd android && ./gradlew app:testDebugUnitTest"

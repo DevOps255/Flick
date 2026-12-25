@@ -2,7 +2,7 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, "feat/*" ]
   pull_request:
     branches: [ main, master ]
 
@@ -13,6 +13,11 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Install C++ Compiler & Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang libasound2-dev libdbus-1-dev
 
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -41,6 +46,39 @@ jobs:
       - name: Run Cargo Tests
         run: cargo test --workspace --all
 
+      - name: Gemini AI Failure Analysis (Rust)
+        if: failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          api_key = os.environ.get("GEMINI_API_KEY")
+
+          prompt = """You are an expert Rust systems engineer. A Rust test, clippy check, or build failed in GitHub Actions for the 'Flick' project.
+          Analyze the failure, explain the root cause, and provide the exact fix.
+          """
+
+          if not api_key:
+              summary = "### ⚠️ Gemini API Key Missing\nPlease set `GEMINI_API_KEY` in GitHub Repository Secrets."
+          else:
+              url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+              payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode('utf-8')
+              req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      res = json.loads(resp.read().decode('utf-8'))
+                      summary = f"### 🤖 Gemini AI Rust Failure Analysis\n\n{res['candidates'][0]['content']['parts'][0]['text']}"
+              except Exception as e:
+                  summary = f"### ⚠️ Gemini Analysis Error: {str(e)}"
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write(summary + "\n")
+          EOF
+
   android-ci:
     name: Android Build, Lint & Unit Tests
     runs-on: ubuntu-latest
@@ -58,6 +96,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           build-scan-publish: false
+
+      - name: Make Gradle Executable
+        run: chmod +x android/gradlew
 
       - name: Run Android Lint
         run: |
@@ -87,3 +128,36 @@ jobs:
         with:
           name: android-test-report
           path: android/app/build/reports/tests/testDebugUnitTest/
+
+      - name: Gemini AI Failure Analysis (Android)
+        if: failure()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          api_key = os.environ.get("GEMINI_API_KEY")
+
+          prompt = """You are an expert Android Kotlin engineer. The Android build, lint, or unit tests failed in GitHub Actions for the 'Flick' project.
+          Analyze the failure, explain the root cause, and provide the exact code fix.
+          """
+
+          if not api_key:
+              summary = "### ⚠️ Gemini API Key Missing\nPlease set `GEMINI_API_KEY` in GitHub Repository Secrets."
+          else:
+              url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+              payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode('utf-8')
+              req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      res = json.loads(resp.read().decode('utf-8'))
+                      summary = f"### 🤖 Gemini AI Android Failure Analysis\n\n{res['candidates'][0]['content']['parts'][0]['text']}"
+              except Exception as e:
+                  summary = f"### ⚠️ Gemini Analysis Error: {str(e)}"
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write(summary + "\n")
+          EOF

@@ -3,10 +3,12 @@
 
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 namespace {
 constexpr int kSampleRate = 48000;
+std::mutex g_ggwave_mutex;
 
 ggwave_Parameters make_parameters() {
     ggwave_setLogFile(nullptr);  // ggwave prints every frame to stderr otherwise
@@ -30,11 +32,11 @@ extern "C" {
 
 // Writes the waveform of `payload` into `out` and returns the number of samples.
 // Returns the needed size when `out` is null, and -1 on failure.
-int32_t fa_encode(const uint8_t* payload, int32_t len, float* out, int32_t cap, int32_t protocol_id) {
+int32_t fa_encode(const uint8_t* payload, int32_t len, float* out, int32_t cap, int32_t protocol_id, int32_t volume) {
+    std::lock_guard<std::mutex> lock(g_ggwave_mutex);
     ggwave_Instance g = ggwave_init(make_parameters());
     if (g < 0) return -1;
     const auto protocol = static_cast<ggwave_ProtocolId>(protocol_id);
-    const int volume = 25;
     int bytes = ggwave_encode(g, payload, len, protocol, volume, nullptr, 1);
     int samples = bytes / static_cast<int>(sizeof(float));
     if (bytes <= 0) {
@@ -55,6 +57,7 @@ int32_t fa_encode(const uint8_t* payload, int32_t len, float* out, int32_t cap, 
 }
 
 void* fa_decoder_new() {
+    std::lock_guard<std::mutex> lock(g_ggwave_mutex);
     ggwave_Parameters p = make_parameters();
     ggwave_Instance g = ggwave_init(p);
     if (g < 0) return nullptr;
@@ -64,6 +67,7 @@ void* fa_decoder_new() {
 // Feeds microphone samples. Returns the length of a decoded message copied to
 // `out`, 0 when nothing was decoded yet, and -1 on failure.
 int32_t fa_decoder_push(void* handle, const float* samples, int32_t n, uint8_t* out, int32_t cap) {
+    std::lock_guard<std::mutex> lock(g_ggwave_mutex);
     auto* d = static_cast<Decoder*>(handle);
     if (d == nullptr || samples == nullptr || out == nullptr) return -1;
     d->pending.insert(d->pending.end(), samples, samples + n);
@@ -86,6 +90,7 @@ int32_t fa_decoder_push(void* handle, const float* samples, int32_t n, uint8_t* 
 void fa_decoder_free(void* handle) {
     auto* d = static_cast<Decoder*>(handle);
     if (d == nullptr) return;
+    std::lock_guard<std::mutex> lock(g_ggwave_mutex);
     ggwave_free(d->instance);
     delete d;
 }

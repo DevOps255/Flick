@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class TransferUiState(
-    val progress: TransferProgress? = null,
+    /** One entry per recipient. */
+    val progress: List<TransferProgress> = emptyList(),
     val error: String? = null,
 )
 
@@ -36,7 +38,7 @@ class TransferViewModel @Inject constructor(
     selection: SendSelection,
 ) : ViewModel() {
 
-    private val peerId = savedStateHandle.toRoute<TransferRoute>().peerId
+    private val peerIds = savedStateHandle.toRoute<TransferRoute>().peerIds.split(",").filter { it.isNotBlank() }
     private val error = MutableStateFlow<String?>(null)
 
     val state: StateFlow<TransferUiState> = combine(manager.state, error) { progress, message ->
@@ -46,15 +48,28 @@ class TransferViewModel @Inject constructor(
     init {
         manager.reset()
         viewModelScope.launch {
-            val peer = discovery.peers.first().firstOrNull { it.id == peerId }
+            // The link may still be forming when the phones have just met, so wait until ready.
+            val nearby = withTimeoutOrNull(READY_WAIT_MS) {
+                discovery.peers.first { list -> peerIds.all { id -> list.firstOrNull { it.id == id }?.ready == true } }
+            }
+            if (nearby == null) {
+                error.value = "Connection timed out. Ensure Wi-Fi is active on both devices."
+                return@launch
+            }
+            val peers = peerIds.mapNotNull { id -> nearby.firstOrNull { it.id == id && it.ready } }
             val files = selection.files.value
             when {
-                peer == null -> error.value = "This device is no longer nearby."
+                peers.isEmpty() -> error.value = "Target device is not ready."
                 files.isEmpty() -> error.value = "No file selected."
-                else -> manager.start(peer, files)
+                else -> manager.start(peers, files)
             }
         }
     }
 
     fun cancel() = manager.cancel()
+
+    private companion object {
+        /** How long a send waits for the link of a phone that was just paired. */
+        const val READY_WAIT_MS = 10_000L
+    }
 }

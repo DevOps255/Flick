@@ -1,0 +1,95 @@
+name: Ai agents Auto-Fix & Diagnostics
+
+on:
+  workflow_run:
+    workflows: ["CI Pipeline"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  analyze-and-fix:
+    name: Gemini CI Failure Analysis
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download Failed Workflow Logs
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          mkdir -p ci_logs
+          gh run view "$RUN_ID" --log-failed > ci_logs/failed_logs.txt || echo "No detailed failed logs found" > ci_logs/failed_logs.txt
+
+      - name: Run Gemini Failure Analysis & Fix Generator
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - << 'EOF'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          api_key = os.environ.get("GEMINI_API_KEY")
+          log_file = "ci_logs/failed_logs.txt"
+          
+          if not os.path.exists(log_file):
+              log_content = "CI Workflow failed. Please inspect build artifacts."
+          else:
+              with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
+                  log_content = f.read()
+
+          # Truncate logs if too large for prompt context
+          if len(log_content) > 30000:
+              log_content = log_content[-30000:]
+
+          prompt = f"""You are an expert Android & Rust CI engineer. The GitHub Actions CI pipeline for the 'Flick' project failed.
+          
+          Analyze the following build failure log and produce:
+          1. **Root Cause Diagnosis**: Short explanation of why the build or test failed.
+          2. **Exact Code Fix**: The code patch or diff required to fix the issue in Kotlin, Rust, Gradle or XML.
+          3. **Recommended Prevention**: Tips to prevent this issue in the future.
+
+          --- FAILED LOGS START ---
+          {log_content}
+          --- FAILED LOGS END ---
+          """
+
+          if not api_key:
+              summary = f"### ️ Gemini API Key Missing\nTo enable automated CI failure diagnosis and fix generation, please add `GEMINI_API_KEY` to your repository Secrets.\n\n**Log Snippet**:\n```\n{log_content[:2000]}\n```"
+          else:
+              url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+              payload = json.dumps({
+                  "contents": [{"parts": [{"text": prompt}]}]
+              }).encode('utf-8')
+              
+              req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      res_data = json.loads(resp.read().decode('utf-8'))
+                      analysis = res_data['candidates'][0]['content']['parts'][0]['text']
+                      summary = f"###  Gemini AI CI Diagnosis & Auto-Fix\n\n{analysis}"
+              except Exception as e:
+                  summary = f"###  Gemini Analysis Error\nFailed to invoke Gemini API: {str(e)}\n\n**Log Snippet**:\n```\n{log_content[:2000]}\n```"
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write(summary + "\n")
+          print(summary)
+          EOF

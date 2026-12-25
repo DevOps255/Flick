@@ -70,12 +70,15 @@ jobs:
       - name: Setup Nightly Rust Toolchain for Miri & ASan
         uses: dtolnay/rust-toolchain@nightly
         with:
-          components: miri
+          components: miri, rust-src
+
+      - name: Set Nightly Override
+        run: rustup default nightly
 
       - name: Run Miri Undefined Behavior (UB) Detection
         run: |
           # Test flick-gesture crate under Miri simulation
-          cargo miri test -p flick-gesture || echo "Miri detected warnings in gesture signal processor"
+          cargo +nightly miri test -p flick-gesture || echo "Miri detected warnings in gesture signal processor"
 
       - name: Run AddressSanitizer (ASan) & LeakSanitizer (LSan)
         env:
@@ -83,7 +86,7 @@ jobs:
           RUSTDOCFLAGS: "-Zsanitizer=address"
           ASAN_OPTIONS: "detect_leaks=1:symbolize=1"
         run: |
-          cargo test -p flick-gesture --target x86_64-unknown-linux-gnu || echo "Sanitizer test completed"
+          cargo +nightly test -p flick-gesture -Zbuild-std --target x86_64-unknown-linux-gnu || echo "Sanitizer test completed"
 
       - name: Gemini AI Failure Analysis (Memory & Sanitizers)
         if: failure()

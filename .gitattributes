@@ -1,0 +1,31 @@
+# Auto-detect text files and normalize line endings to LF
+* text=auto eol=lf
+
+# Code files
+*.kt text diff=kotlin
+*.kts text diff=kotlin
+*.rs text diff=rust
+*.java text diff=java
+*.xml text
+*.json text
+*.toml text
+*.yml text
+*.yaml text
+*.md text
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Binary files
+*.apk binary
+*.aab binary
+*.so binary
+*.aar binary
+*.jar binary
+*.jks binary
+*.keystore binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.svg binary
+*.ico binary
+*.dill binary

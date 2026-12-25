@@ -1,4 +1,4 @@
-name: Gemini CI Auto-Fix & Diagnostics
+name: Ai agents Auto-Fix & Diagnostics
 
 on:
   workflow_run:

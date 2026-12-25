@@ -1,4 +1,4 @@
-# 🤖 AGENT.md - Flick AI Agent & Engineering Guidelines
+#  AGENT.md - Flick AI Agent & Engineering Guidelines
 
 Welcome to **Flick**, a high-performance, cross-platform peer-to-peer file sharing application inspired by Apple AirDrop and NameDrop.
 
@@ -6,7 +6,7 @@ This document serves as the **authoritative reference guide** for AI Agents (Cur
 
 ---
 
-## 🏛️ 1. Architecture Overview
+##  1. Architecture Overview
 
 Flick uses a **hybrid polyglot architecture**: a shared high-performance Rust core bound to a modern Android UI (Jetpack Compose) via UniFFI, and a Desktop UI via Slint.
 
@@ -50,12 +50,12 @@ Whenever modifying or generating code in this repository, **you MUST follow thes
 - **Enforcement**: EVERY `callbackFlow` handling sensor events, BLE scan callbacks, or socket listeners MUST append `.buffer(Channel.UNLIMITED)` (or `Channel.CONFLATED` / `Channel.BUFFERED`).
 
 ```kotlin
-// ✅ CORRECT:
+//  CORRECT:
 fun flicks(): Flow<FlickEvent> = callbackFlow {
     // ...
 }.buffer(Channel.UNLIMITED)
 
-// ❌ INCORRECT (Will drop sensor gestures!):
+//  INCORRECT (Will drop sensor gestures!):
 fun flicks(): Flow<FlickEvent> = callbackFlow {
     // ...
 }
@@ -113,7 +113,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ---
 
-## 🔒 4. Security & Permission Hygiene
+##  4. Security & Permission Hygiene
 
 1. **Permissions**:
    - Android 13+ (API 33+): Requires `NEARBY_WIFI_DEVICES`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `VIBRATE`.
@@ -124,7 +124,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ---
 
-## 🔍 5. Troubleshooting & Diagnostic Guide
+##  5. Troubleshooting & Diagnostic Guide
 
 | Symptom | Primary Cause | Resolution |
 | :--- | :--- | :--- |

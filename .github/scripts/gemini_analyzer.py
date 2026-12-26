@@ -121,9 +121,8 @@ Produce a two-part response:
     last_error = None
 
     models = [
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro"
+        "gemini-3.6-flash",
+        "gemini-3.5-flash"
     ]
 
     for idx, key in enumerate(keys, 1):
@@ -134,15 +133,16 @@ Produce a two-part response:
 
             try:
                 print(f"[*] Attempting Gemini API call with Key #{idx} (Model: {model})...")
-                with urllib.request.urlopen(req, timeout=30) as resp:
+                # Increased timeout to 120 seconds as requested
+                with urllib.request.urlopen(req, timeout=200) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     text = data["candidates"][0]["content"]["parts"][0]["text"]
 
                     # Try autonomous code patching
                     patched, patch_msg = extract_and_apply_patch(text, test_cmd)
-                    status_badge = f"\n\n>  **Autonomous Action**: {patch_msg}" if patched else f"\n\n> ℹ️ **Autonomous Action Notice**: {patch_msg}"
+                    status_badge = f"\n\n> 🤖 **Autonomous Action**: {patch_msg}" if patched else f"\n\n> ℹ️ **Autonomous Action Notice**: {patch_msg}"
 
-                    analysis_result = f"###  Gemini AI Analysis & Autonomous Fix ({component_name}) [Key #{idx} | {model}]\n\n{text}{status_badge}"
+                    analysis_result = f"### 🤖 Gemini AI Analysis & Autonomous Fix ({component_name}) [Key #{idx} | {model}]\n\n{text}{status_badge}"
                     print(f"[+] Gemini API call succeeded with Key #{idx} ({model})!")
                     break
             except urllib.error.HTTPError as e:
@@ -156,7 +156,7 @@ Produce a two-part response:
             break
 
     if not analysis_result:
-        analysis_result = f"###  Gemini API Calls Exhausted\nAll {len(keys)} provided Gemini API keys failed or were rate-limited.\nLast error: `{last_error}`\n\n**Log Snippet**:\n```\n{log_content[:2000]}\n```"
+        analysis_result = f"### ⚠️ Gemini API Calls Exhausted\nAll {len(keys)} provided Gemini API keys failed or were rate-limited.\nLast error: `{last_error}`\n\n**Log Snippet**:\n```\n{log_content[:2000]}\n```"
 
     write_summary(analysis_result)
 
